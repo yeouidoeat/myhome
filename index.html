@@ -1121,7 +1121,9 @@ function syncPreview(){const list=[['me',B.pl],...B.fam.map(m=>[m.id,m])],keep=n
  const n=list.length;list.forEach(([id,o],i)=>{const look=lookOf(o),key=JSON.stringify(look);let c=prev.get(id);if(!c){c=new Char(look,'');prev.set(id,c)}else if(c.key!==key)c.rebuild(look);c.key=key;
   c.nm.textContent=id==='me'?`나 · ${o.name}`:`${ROLES[o.role].ko} · ${o.name}`;c.place(2+(i-(n-1)/2)*1.3,3.2,0);c.mode=B.sel===id?'wave':'idle'})}
 function builderCam(){const w=innerWidth,h=innerHeight,n=prev.size,need=(n*1.3)/2+.9,eff=w>700?(w-Math.min(440,w))/h:w/h,d=Math.max(6.5,need/(.466*Math.max(eff,.3)));camera.position.set(2,1+d*.27,3.2+d*.96);camera.lookAt(2,1,3.2)}
-function openBuilder(){ac();mode='builder';$('#title').hidden=true;$('#builder').hidden=false;npcs.forEach(n=>{n.hidden=true;n.sync()});if(me){me.hidden=true;me.sync()}
+let bHid=[];function showFront(){bHid.forEach(o=>o.visible=true);bHid=[]}
+function hideFront(){showFront();scene.children.forEach(o=>{if(!(o.isMesh||o.isGroup)||!o.visible)return;const q=o.position;if(q.z>8.2&&q.x>-12.6&&q.x<12.6&&q.y<3){o.visible=false;bHid.push(o)}})}
+function openBuilder(){ac();mode='builder';hideFront();$('#title').hidden=true;$('#builder').hidden=false;npcs.forEach(n=>{n.hidden=true;n.sync()});if(me){me.hidden=true;me.sync()}
  B={pl:defaultPlayer(),fam:defaultFamily(),sel:'me'};renderBuilder();syncPreview();applyViewOffset()}
 $('#builder').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
  if(b.id==='bStart')return startGame();if(b.id==='bBack'){for(const c of prev.values())c.destroy();prev.clear();return toTitle()}
@@ -1134,10 +1136,10 @@ $('#builder').addEventListener('click',e=>{const b=e.target.closest('button');if
 $('#builder').addEventListener('input',e=>{if(e.target.dataset.k!=='name')return;const o=B.sel==='me'?B.pl:B.fam.find(m=>m.id===B.sel);if(!o)return;o.name=e.target.value.replace(/[<>&"]/g,'').slice(0,12);renderTabs();syncPreview()});
 function startGame(){const pl=B.pl;pl.name=(pl.name||'').trim()||'Alex';B.fam.forEach(m=>{m.name=(m.name||'').trim()||ROLES[m.role].call||pick(ROLES[m.role].names)});pl.xp=LV[pl.level-1]||0;
  for(const c of prev.values())c.destroy();prev.clear();S=newState(pl,B.fam);spawnWorld();startPlay(true)}
-function startPlay(fresh){mode='play';$('#builder').hidden=true;$('#title').hidden=true;$('#hud').hidden=false;$('#touch').hidden=!coarse;$('#fade').classList.remove('on');applyViewOffset();
+function startPlay(fresh){showFront();mode='play';$('#builder').hidden=true;$('#title').hidden=true;$('#hud').hidden=false;$('#touch').hidden=!coarse;$('#fade').classList.remove('on');applyViewOffset();
  me.hidden=false;me.sync();lastRoom='';dirT=fresh?4:8;$('#bookN').textContent=Object.keys(S.ph).length;renderGoal();hudLv();showHelp();save();
  if(fresh)setTimeout(()=>showToast(`Welcome home, ${pn()}!`,'우리 집에 온 걸 환영해요',true),600);if(period()==='latenight')setTimeout(()=>showToast("Shh... everyone is sleeping.",'한밤중이라 가족들이 자고 있어요. 조용히 둘러보거나 낮에 다시 와 보세요'),fresh?4200:3000)}
-function toTitle(){mode='title';D=null;$('#dlg').hidden=true;$('#hud').hidden=true;$('#touch').hidden=true;$('#builder').hidden=true;$('#panel').hidden=true;$('#fade').classList.remove('on');$('#title').hidden=false;
+function toTitle(){showFront();mode='title';D=null;$('#dlg').hidden=true;$('#hud').hidden=true;$('#touch').hidden=true;$('#builder').hidden=true;$('#panel').hidden=true;$('#fade').classList.remove('on');$('#title').hidden=false;
  const sv=load();$('#bCont').hidden=!sv;if(sv)$('#bCont').textContent=`이어하기 · ${sv.pl.name}네 집 Day ${sv.day}`;
  S=newState(defaultPlayer(),defaultFamily());S.demo=true;S.time=17.4*60;spawnWorld();me.hidden=true;me.sync();applyViewOffset()}
 $('#bNew').onclick=openBuilder;
