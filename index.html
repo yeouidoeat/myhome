@@ -34,6 +34,7 @@ kbd{background:#fff;color:var(--ink);border-radius:7px;padding:1px 8px;font:800 
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="vig" style="position:fixed;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(40,20,10,.28) 100%)"></div>
 
 <style>
 #title{position:fixed;inset:0;display:flex;align-items:flex-end;padding:clamp(20px,5vw,64px);padding-bottom:max(clamp(24px,6vw,72px),env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(20,26,51,0) 35%,rgba(20,26,51,.78));z-index:20}
@@ -156,6 +157,19 @@ kbd{background:#fff;color:var(--ink);border-radius:7px;padding:1px 8px;font:800 
 .ch .t{display:block;font:800 17px/1.3 var(--f)}
 .ch .k{display:block;font-size:13px;opacity:.7}
 .ch.no{opacity:.45;animation:shake .35s}.ch.no .t{text-decoration:line-through}
+.chq{margin:0 0 2px;font-size:13px;color:#7a6050}
+.ch .t:not(.en){font-weight:700}
+.bd{display:grid;gap:10px}
+.bq{font-size:13px;color:#7a6050}.bq b{display:block;font-size:18px;color:var(--ink);margin-top:2px}
+.ba{min-height:56px;border:2px dashed #e6cfb2;border-radius:14px;padding:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#fff}
+.ba.ok{border-style:solid;border-color:#3fb39a;background:#eefaf5}.ba.no{animation:shake .35s;border-color:var(--coral)}
+.ph0{font-size:14px;opacity:.5;padding:0 6px}
+.bp{display:flex;flex-wrap:wrap;gap:8px}
+.wb{background:#fff;border:2px solid #ecd9c2;border-bottom-width:4px;padding:0 14px;min-height:44px;font:700 17px var(--f);border-radius:12px}
+.wb.on{background:#fff5e6;border-color:var(--honey)}.wb.bad{border-color:var(--coral);background:#fff0ec}
+.wb.used{opacity:.22}.wb.hint{border-color:var(--sky);box-shadow:0 0 0 3px rgba(74,168,240,.3);animation:bob .5s ease-in-out infinite alternate}
+.bt{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bt button{min-height:36px;padding:0 12px;background:#f3e6d4;font-size:14px}.bm{flex:1;font-size:14px;font-weight:700;color:var(--coral)}
+.ba.ok~.bt .bm{color:#2a9a80}
 </style>
 <div id="dlg" hidden>
 <div class="who"><b id="dName"></b><span id="dRole"></span></div>
@@ -265,7 +279,7 @@ const period=()=>{const h=S.time/60;return h<6||h>=22.5?'latenight':h<11?'mornin
 const midnight=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
 const realNow=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()+d.getSeconds()/60};
 const realDay=()=>S.realBase.day+Math.round((midnight(Date.now())-S.realBase.date)/864e5);
-const isReal=()=>S&&!S.demo&&S.set.clock==='real';
+const isReal=()=>S&&!S.demo;
 const dur=m=>isReal()?Math.round(m*.4):m;
 function timeParts(){const h=Math.floor(S.time/60)%24,m=Math.floor(S.time%60);return{h,m,h12:(h%12)||12,pm:h>=12}}
 const timeEn=()=>{const t=timeParts();return `${t.h12}:${String(t.m).padStart(2,'0')} ${t.pm?'PM':'AM'}`};
@@ -278,44 +292,60 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 const scene=new THREE.Scene();scene.background=new THREE.Color('#b9e3ff');scene.fog=new THREE.Fog('#b9e3ff',48,120);
 const camera=new THREE.PerspectiveCamera(50,1,.1,220);
-const hemi=new THREE.HemisphereLight('#ffffff','#b8875a',.6);scene.add(hemi);
+const hemi=new THREE.HemisphereLight('#fff7ea','#8a6a4a',.55);scene.add(hemi);
 const sun=new THREE.DirectionalLight('#fff1d6',.8);sun.position.set(12,24,10);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
 {const sc=sun.shadow.camera;sc.left=-22;sc.right=22;sc.top=18;sc.bottom=-18;sc.near=1;sc.far=70}sun.shadow.bias=-.0008;scene.add(sun);
 const lamps=[[-8,-5],[-1,-5],[7,-5],[-4,4],[2,5],[9,4]].map(([x,z])=>{const l=new THREE.PointLight('#ffcf8a',0,13,1.6);l.position.set(x,2.3,z);scene.add(l);return l});
 
 const MC={};const mat=c=>MC[c]||(MC[c]=new THREE.MeshLambertMaterial({color:c}));
 function mesh(geo,m,x,y,z,p){const o=new THREE.Mesh(geo,typeof m==='string'?mat(m):m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;(p||scene).add(o);return o}
-const box=(w,h,d,c,x,y,z,p)=>mesh(new THREE.BoxGeometry(w,h,d),c,x,y,z,p);
+const GC={};function rgeo(w,h,d){const k=w.toFixed(3)+','+h.toFixed(3)+','+d.toFixed(3);if(GC[k])return GC[k];const m=Math.min(w,h,d);let g;
+ if(m<.05)g=new THREE.BoxGeometry(w,h,d);else{const b=Math.min(.035,m*.22),sw=w-2*b,sh=h-2*b,r=Math.max(.004,Math.min(.05,sw*.2,sh*.2)),x0=-sw/2,y0=-sh/2,sp=new THREE.Shape();
+  sp.moveTo(x0+r,y0);sp.lineTo(x0+sw-r,y0);sp.quadraticCurveTo(x0+sw,y0,x0+sw,y0+r);sp.lineTo(x0+sw,y0+sh-r);sp.quadraticCurveTo(x0+sw,y0+sh,x0+sw-r,y0+sh);sp.lineTo(x0+r,y0+sh);sp.quadraticCurveTo(x0,y0+sh,x0,y0+sh-r);sp.lineTo(x0,y0+r);sp.quadraticCurveTo(x0,y0,x0+r,y0);
+  g=new THREE.ExtrudeGeometry(sp,{depth:Math.max(.001,d-2*b),bevelEnabled:true,bevelThickness:b,bevelSize:b,bevelSegments:2,curveSegments:3});g.translate(0,0,-(d-2*b)/2)}
+ return GC[k]=g}
+const box=(w,h,d,c,x,y,z,p)=>mesh(rgeo(w,h,d),c,x,y,z,p);
+const pbox=(w,h,d,c,x,y,z,p)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),typeof c==='string'?mat(c):c);o.position.set(x,y,z);o.receiveShadow=true;(p||scene).add(o);return o};
 const sph=(r,c,x,y,z,p)=>mesh(new THREE.SphereGeometry(r,16,12),c,x,y,z,p);
 const cyl=(rt,rb,h,c,x,y,z,p)=>mesh(new THREE.CylinderGeometry(rt,rb,h,16),c,x,y,z,p);
 const colliders=[];function col(x,z,w,d,h,o){const c=Object.assign({x1:x-w/2,x2:x+w/2,z1:z-d/2,z2:z+d/2,h,on:true},o||{});colliders.push(c);return c}
 const things=[];function thing(id,en,ko,x,z,o){const t=Object.assign({id,en,ko,x,z,r:1.6,kind:'look',room:roomAt(x,z)},o||{});things.push(t);return t}
 
 /* floors */
-function ftex(kind){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
- const P={wood:['#d49a62','#c88c56'],wood2:['#ebbf90','#dfb080'],tile:['#e8f4fb','#cfe6f2'],tile2:['#fff3df','#f3dcc0'],stone:['#ded4c8','#cec2b4']}[kind];
- if(kind.startsWith('wood')){for(let i=0;i<8;i++){g.fillStyle=P[i%2];g.fillRect(0,i*16,128,16);g.fillStyle='rgba(80,45,20,.22)';g.fillRect(0,i*16,128,1.5);g.fillRect((i*53)%128,i*16,1.5,16)}}
- else{const n=kind==='stone'?2:4,s=128/n;for(let i=0;i<n;i++)for(let j=0;j<n;j++){g.fillStyle=P[(i+j)%2];g.fillRect(i*s,j*s,s,s)}g.strokeStyle='rgba(0,0,0,.08)';g.lineWidth=2;for(let i=0;i<=n;i++){g.beginPath();g.moveTo(i*s,0);g.lineTo(i*s,128);g.moveTo(0,i*s);g.lineTo(128,i*s);g.stroke()}}
+function ftex(kind){const Z=256,c=document.createElement('canvas');c.width=c.height=Z;const g=c.getContext('2d');
+ const P={wood:['#cf9862','#c48b56','#d6a26d','#c99159'],wood2:['#e8bd8f','#dfb183','#ecc59a','#e3b689'],tile:['#d6e6ec','#cadde5'],tile2:['#ecdcc3','#e2d0b4'],stone:['#d8cfc3','#cfc5b8']}[kind];
+ if(kind.startsWith('wood')){const ph=Z/8;for(let i=0;i<8;i++){const off=(i*97)%Z;for(let s2=-2;s2<3;s2++){g.fillStyle=P[(i+s2+4)%4];g.fillRect(off+s2*Z/2,i*ph,Z/2,ph)}for(let k=0;k<5;k++){g.strokeStyle='rgba(90,50,20,.07)';g.lineWidth=1;g.beginPath();const yy=i*ph+3+k*6;g.moveTo(0,yy);g.bezierCurveTo(Z*.3,yy+2,Z*.6,yy-2,Z,yy+1);g.stroke()}g.fillStyle='rgba(70,38,15,.28)';g.fillRect(0,i*ph,Z,1.5);g.fillRect(off%Z,i*ph,1.5,ph);g.fillRect((off+Z/2)%Z,i*ph,1.5,ph)}}
+ else{const n=kind==='stone'?2:4,s=Z/n;for(let i=0;i<n;i++)for(let j=0;j<n;j++){g.fillStyle=P[(i+j)%2];g.fillRect(i*s,j*s,s,s);g.fillStyle='rgba(255,255,255,.18)';g.fillRect(i*s+3,j*s+3,s-6,3)}g.strokeStyle='rgba(120,100,80,.22)';g.lineWidth=3;for(let i=0;i<=n;i++){g.beginPath();g.moveTo(i*s,0);g.lineTo(i*s,Z);g.moveTo(0,i*s);g.lineTo(Z,i*s);g.stroke()}}
  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t}
 for(const k in ROOMS){const r=ROOMS[k],w=r.x2-r.x1,d=r.z2-r.z1,t=ftex(r.floor);t.repeat.set(w/2.5,d/2.5);const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),new THREE.MeshLambertMaterial({map:t}));m.rotation.x=-Math.PI/2;m.position.set((r.x1+r.x2)/2,.01,(r.z1+r.z2)/2);m.receiveShadow=true;scene.add(m)}
 {const gr=new THREE.Mesh(new THREE.PlaneGeometry(200,200),mat('#8cc46a'));gr.rotation.x=-Math.PI/2;gr.position.y=-.02;gr.receiveShadow=true;scene.add(gr);box(24.4,.3,18.4,'#e7d3bb',0,-.15,0)}
 
 /* walls */
-const WH=2.6,walls=[];
+const WH=2.6,walls=[],WSEG=[];
 function wall(x1,z1,x2,z2,c){const hor=z1===z2,w=hor?Math.abs(x2-x1):.22,d=hor?.22:Math.abs(z2-z1);
  const m=new THREE.Mesh(new THREE.BoxGeometry(w+(hor?.22:0),WH,d+(hor?0:.22)),new THREE.MeshLambertMaterial({color:c||'#f7e4cd',transparent:true}));
  m.position.set((x1+x2)/2,WH/2,(z1+z2)/2);m.castShadow=true;m.receiveShadow=true;m.userData={op:1,hor};scene.add(m);walls.push(m);
  const tr=new THREE.Mesh(new THREE.BoxGeometry(w+(hor?.26:.04),.09,d+(hor?.04:.26)),new THREE.MeshLambertMaterial({color:'#c98a5a',transparent:true}));tr.position.set(0,WH/2+.045,0);m.add(tr);m.userData.trim=tr;
- col((x1+x2)/2,(z1+z2)/2,w,d,9);return m}
+ col((x1+x2)/2,(z1+z2)/2,w,d,9);WSEG.push([x1,z1,x2,z2]);return m}
 const OUT='#ffe2c2';
 const wN=wall(-12,-9,12,-9,OUT),wS=wall(-12,9,12,9,OUT),wW=wall(-12,-9,-12,9,OUT),wE1=wall(12,-9,12,4,OUT);wall(12,6,12,9,OUT);
 wall(-12,-1,-9,-1);wall(-7,-1,-2,-1);wall(0,-1,3,-1);wall(5.5,-1,12,-1);wall(-4,-9,-4,-1);wall(2,-9,2,-1);wall(6,-1,6,2);wall(6,4.5,6,9);
 const glassM=new THREE.MeshBasicMaterial({color:'#b9e3ff'});
 function win(wm,off,w){w=w||1.6;const hor=wm.userData.hor,fr=mat('#ffffff');
  const add=(gw,gh,gd,m,x,y)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(gw,gh,gd),m);o.position.set(hor?x:0,y,hor?0:x);wm.add(o)};
- const y=1.55-WH/2;add(hor?w:.27,1.1,hor?.27:w,glassM,off,y);add(hor?w+.2:.34,.08,hor?.34:w+.2,fr,off,.96-WH/2);add(hor?.06:.29,1.1,hor?.29:.06,fr,off,y);add(hor?w:.29,.06,hor?.29:w,fr,off,y)}
+ const y=1.55-WH/2;add(hor?w:.32,1.1,hor?.32:w,glassM,off,y);add(hor?w+.2:.42,.08,hor?.42:w+.2,fr,off,.96-WH/2);add(hor?.06:.34,1.1,hor?.34:.06,fr,off,y);add(hor?w:.34,.06,hor?.34:w,fr,off,y)}
 win(wN,-8);win(wN,-1,1);win(wN,6.5);win(wS,-8.5);win(wS,-2.5);win(wS,9.5,1.2);win(wW,-5.5);win(wW,1);win(wE1,-5);
 box(.22,.32,2.1,OUT,12,2.44,5);
+const RC={bedroom:['#d9e6f7','#fdfaf5'],bathroom:['#d3efe9','#ffffff'],kitchen:['#fff0cc','#fffaf0'],living:['#ffe3d1','#fff8f0'],entrance:['#ebe4d9','#fbf7f1']};
+for(const k in ROOMS){const r=ROOMS[k],[pc,lc]=RC[k];for(const[x1,z1,x2,z2]of WSEG){const hor=z1===z2;let a,b,sgn,pos;
+ if(hor){if(z1===r.z1)sgn=1;else if(z1===r.z2)sgn=-1;else continue;a=Math.max(Math.min(x1,x2),r.x1);b=Math.min(Math.max(x1,x2),r.x2);pos=z1}else{if(x1===r.x1)sgn=1;else if(x1===r.x2)sgn=-1;else continue;a=Math.max(Math.min(z1,z2),r.z1);b=Math.min(Math.max(z1,z2),r.z2);pos=x1}
+ const L=b-a;if(L<.05)continue;const mid=(a+b)/2,put=(h,dep,y,c,off)=>{const o=pos+sgn*(.11+off);hor?pbox(L,h,dep,c,mid,y,o):pbox(dep,h,L,c,o,y,mid)};
+ put(WH-.02,.02,WH/2,new THREE.MeshLambertMaterial({color:pc,emissive:pc,emissiveIntensity:.32}),.01);put(.95,.03,.475,new THREE.MeshLambertMaterial({color:lc,emissive:lc,emissiveIntensity:.25}),.02);put(.05,.05,.97,'#e6cfb2',.03);put(.13,.05,.065,'#b9825a',.03)}}
+const LINT=[];[[-8,-1,1,2],[-1,-1,1,2],[4.25,-1,1,2.5],[6,3.25,0,2.5]].forEach(([x,z,hor,w])=>{const lin=WH-2.25,F='#c98a5a';
+ if(hor){LINT.push(pbox(w,lin,.22,'#f7e4cd',x,2.25+lin/2,z));box(w+.24,.12,.3,F,x,2.28,z);[-1,1].forEach(sg=>box(.1,2.25,.3,F,x+sg*(w/2+.02),1.125,z))}
+ else{LINT.push(pbox(.22,lin,w,'#f7e4cd',x,2.25+lin/2,z));box(.3,.12,w+.24,F,x,2.28,z);[-1,1].forEach(sg=>box(.3,2.25,.1,F,x,1.125,z+sg*(w/2+.02)))}});
+const ceilM=new THREE.MeshBasicMaterial({color:'#f6ece0'});
+function curtain(x,z,side,w,c){/* side: inward normal axis 'x+','x-','z+','z-' */const d=side[0]==='z',sg=side[1]==='+'?1:-1;[-1,1].forEach(e=>{const ox=d?x+e*(w/2+.22):x+sg*.2,oz=d?z+sg*.2:z+e*(w/2+.22);box(d?.36:.08,1.55,d?.08:.36,c,ox,1.5,oz)});const rx=d?x:x+sg*.22,rz=d?z+sg*.22:z;const rod=cyl(.02,.02,w+1,'#9a6646',rx,2.3,rz);rod.rotation[d?'z':'x']=Math.PI/2}
 
 /* furniture: living */
 box(6.4,.02,4.4,'#f6b26b',-4.5,.02,3.6);
@@ -331,8 +361,8 @@ box(.5,2,1.8,'#9a6646',-11.6,1,6.5);[.18,.72,1.26].forEach(y=>{for(let i=0;i<6;i
 box(1.2,.6,.7,'#ffb547',2.5,.3,8.3);box(1.24,.1,.74,'#ff6b4a',2.5,.62,8.3);col(2.5,8.3,1.2,.7,.66);thing('toybox','toy box','장난감 상자',2.5,7.5,{r:1.5});
 cyl(.28,.22,.5,'#c96f4a',5.3,.25,8.3);sph(.5,'#5fae5a',5.3,.95,8.3);sph(.35,'#74c26a',5.1,1.3,8.2);col(5.3,8.3,.6,.6,.55);thing('plant','plant','화분',5.1,7.6,{r:1.2});
 cyl(.04,.04,1.6,'#3b2a20',-7.4,.8,7.9);{const sh=new THREE.Mesh(new THREE.CylinderGeometry(.22,.36,.4,16,1,true),new THREE.MeshBasicMaterial({color:'#ffe2a8',side:THREE.DoubleSide}));sh.position.set(-7.4,1.7,7.9);scene.add(sh)}thing('lamp','lamp','스탠드',-7.4,7.3,{r:1});
-{const ck=cyl(.36,.36,.06,'#ffffff',0,2,8.86);ck.rotation.x=Math.PI/2;box(.04,.24,.02,'#3b2a20',0,2.08,8.82);box(.18,.04,.02,'#3b2a20',.07,2,8.82)}thing('clock','clock','시계',0,8,{kind:'clock',r:1.4});
-box(.9,.7,.05,'#ffd166',-4,1.75,8.86);box(.72,.52,.06,'#4aa8f0',-4,1.75,8.85);box(.7,.9,.05,'#ff8fc1',-1.2,1.65,8.86);box(.54,.72,.06,'#fff3df',-1.2,1.65,8.85);
+{const ck=cyl(.36,.36,.06,'#ffffff',0,2,8.82);ck.rotation.x=Math.PI/2;pbox(.04,.24,.02,'#3b2a20',0,2.08,8.78);pbox(.18,.04,.02,'#3b2a20',.07,2,8.78)}thing('clock','clock','시계',0,8,{kind:'clock',r:1.4});
+box(.9,.7,.05,'#ffd166',-5.3,1.75,8.82);box(.72,.52,.06,'#4aa8f0',-5.3,1.75,8.8);box(.7,.9,.05,'#ff8fc1',-.9,1.65,8.82);box(.54,.72,.06,'#fff3df',-.9,1.65,8.8);
 /* kitchen */
 box(6,.9,.7,'#fbf7f0',5.5,.45,-8.5);box(6.06,.06,.76,'#d8b48a',5.5,.93,-8.5);col(5.5,-8.5,6,.7,.96);
 box(.8,.02,.55,'#2a2a33',4,.97,-8.5);[-.18,.18].forEach(a=>{const r=new THREE.Mesh(new THREE.TorusGeometry(.1,.02,6,16),mat('#ff6b4a'));r.rotation.x=Math.PI/2;r.position.set(4+a,.99,-8.5);scene.add(r)});cyl(.17,.15,.22,'#c0c6cf',3.82,1.09,-8.5);
@@ -366,6 +396,26 @@ const door={pivot:new THREE.Group(),open:false,closeAt:0};door.pivot.position.se
 box(.14,2.3,1.96,'#d0704a',0,1.15,.98,door.pivot);box(.16,.5,.6,'#e8865f',0,1.6,.98,door.pivot);sph(.07,'#ffd166',-.1,1.05,1.7,door.pivot);sph(.07,'#ffd166',.1,1.05,1.7,door.pivot);
 door.col=col(12,5,.22,2,9,{door:true});thing('door','front door','현관문',11,5,{kind:'door',r:1.9});
 function setDoor(o){door.open=o;door.col.on=!o;if(!o)door.closeAt=0}
+/* props */
+curtain(-8.5,8.89,'z-',1.6,'#f2b84b');curtain(-2.5,8.89,'z-',1.6,'#f2b84b');curtain(-11.89,1,'x+',1.6,'#f2b84b');
+curtain(-8,-8.89,'z+',1.6,'#8fb3e8');curtain(-11.89,-5.5,'x+',1.6,'#8fb3e8');curtain(6.5,-8.89,'z+',1.6,'#ffb3a0');curtain(11.89,-5,'x-',1.6,'#ffb3a0');curtain(-1,-8.89,'z+',1,'#9fd8cf');
+box(.48,.42,.16,'#ffd166',-5.9,.78,5.86).rotation.z=.12;box(.48,.42,.16,'#4aa8f0',-3.1,.78,5.86).rotation.z=-.12;
+box(.5,.5,.5,'#c98a5a',-2.05,.25,6);cyl(.04,.06,.4,'#3b2a20',-2.05,.7,6);{const sh=new THREE.Mesh(new THREE.CylinderGeometry(.14,.22,.24,16,1,true),new THREE.MeshBasicMaterial({color:'#ffe2a8',side:THREE.DoubleSide}));sh.position.set(-2.05,1.0,6);scene.add(sh)}col(-2.05,6,.5,.5,.5);
+box(1.4,.06,.3,'#9a6646',-10,1.7,-.75);cyl(.09,.07,.16,'#c96f4a',-10.4,1.81,-.75);sph(.13,'#74c26a',-10.4,1.96,-.75);[0,1,2].forEach(i=>box(.08,.26,.2,['#ff6b4a','#7b8cff','#ffd166'][i],-9.7+i*.1,1.86,-.75));
+cyl(.26,.2,.45,'#e8865f',-11.35,.225,8.35);sph(.38,'#5fae5a',-11.35,.75,8.35);sph(.3,'#74c26a',-11.2,1.1,8.25);sph(.22,'#5fae5a',-11.45,1.3,8.4);col(-11.35,8.35,.6,.6,.6);
+box(4,.015,.8,'#e8a87c',5.5,.015,-7.6).castShadow=false;
+cyl(.2,.13,.1,'#ffffff',5.4,1.01,-8.5);[[-.06,0],[.06,.03],[0,-.05]].forEach(([a,b],i)=>sph(.07,['#e8382f','#ffd166','#ff9f43'][i],5.4+a,1.09,-8.5+b));
+cyl(.1,.08,.16,'#c96f4a',7.65,1.04,-8.55);sph(.12,'#5fae5a',7.65,1.18,-8.55);
+cyl(.05,.05,.1,'#ffffff',7.3,.89,-4.75);cyl(.05,.05,.1,'#4aa8f0',8.4,.89,-5.25);
+cyl(.2,.18,.55,'#9fb0bc',9.45,.275,-8.5);col(9.45,-8.5,.4,.4,.55);
+cyl(.05,.04,.12,'#4aa8f0',1.62,.91,-5.3);cyl(.008,.008,.16,'#ff6b4a',1.61,.98,-5.3);cyl(.1,.08,.14,'#c96f4a',-1.6,.67,-8.6);sph(.11,'#74c26a',-1.6,.8,-8.6);
+
+box(.5,.5,.45,'#e2ad78',-8.4,.25,-7.75);cyl(.03,.03,.3,'#3b2a20',-8.4,.65,-7.75);{const sh=new THREE.Mesh(new THREE.CylinderGeometry(.1,.16,.18,16,1,true),new THREE.MeshBasicMaterial({color:'#ffe2a8',side:THREE.DoubleSide}));sh.position.set(-8.4,.86,-7.75);scene.add(sh)}col(-8.4,-7.75,.5,.45,.5);
+box(1,.75,.05,'#ffffff',-10,1.85,-8.84);box(.84,.59,.06,'#7b8cff',-10,1.85,-8.82);sph(.12,'#ffd166',-9.8,1.95,-8.79);
+box(.4,.8,1.4,'#f0c896',-4.35,.4,-4.6);[[-4.35,.86,-5.05,'#ff6b4a'],[-4.35,.86,-4.6,'#4aa8f0'],[-4.35,.86,-4.15,'#ffd166']].forEach(([x,y,z,c])=>box(.2,.14,.2,c,x,y,z));sph(.1,'#ff8fc1',-4.35,.5,-4.9);col(-4.35,-4.6,.4,1.4,.82);
+box(.5,.45,1.4,'#b5774c',6.38,.225,6.6);box(.46,.08,1.36,'#ff8a6b',6.38,.49,6.6);col(6.38,6.6,.5,1.4,.5);
+box(.06,1,.65,'#e2ad78',11.85,1.5,2.4);box(.07,.86,.51,'#cfe9ff',11.84,1.5,2.4);
+cyl(.22,.17,.4,'#c96f4a',6.5,.2,-.45);sph(.3,'#5fae5a',6.5,.6,-.45);sph(.22,'#74c26a',6.6,.85,-.4);col(6.5,-.45,.5,.5,.5);
 /* outside */
 for(let i=0;i<5;i++)cyl(.45,.45,.04,'#d9cfc4',13.2+i*1.6,.02,5+(i%2?.35:-.35)).castShadow=false;
 function tree(x,z){cyl(.18,.24,1.4,'#8a5a3c',x,.7,z);sph(1.1,'#6fbf5f',x,2,z);sph(.8,'#7fd06a',x+.4,2.6,z+.2);col(x,z,.5,.5,3)}
@@ -503,21 +553,21 @@ const SAY=(...a)=>{const v=V(...a);return{say:v[0],ko:v[1]}};
 const FEEL={kid:[["My friend moved away. I miss her.",'친구가 이사 갔어. 보고 싶어.'],["My best friend moved to another city. I miss her.",'제일 친한 친구가 다른 도시로 이사 갔어. 보고 싶어.'],["My best friend just moved to another city, and I really miss her.",'제일 친한 친구가 얼마 전에 다른 도시로 이사 갔는데, 너무 보고 싶어.']],teen:[["We lost the game today.",'오늘 시합에서 졌어.'],["We lost our soccer game today. I made a mistake.",'오늘 축구 시합에서 졌어. 내가 실수했거든.'],["We lost our soccer game today, and it was kind of my fault.",'오늘 축구 시합에서 졌는데, 좀 내 탓이었어.']],adult:[["I'm very tired today.",'오늘 너무 피곤해.'],["I had a long day at work. I'm a little tired.",'오늘 회사에서 힘든 하루였어. 좀 지쳤어.'],["Work was really stressful today. I'm completely worn out.",'오늘 회사 일이 정말 스트레스였어. 완전히 지쳤어.']],senior:[["I miss my old friends.",'옛 친구들이 보고 싶구나.'],["I miss my old friends from my hometown.",'고향에 있는 옛 친구들이 보고 싶구나.'],["I've been thinking about my old friends back in my hometown. I really miss them.",'고향에 있는 옛 친구들 생각이 나는구나. 정말 보고 싶어.']]};
 const EVENTS=[
 {id:'breakfast',lvl:1,per:['morning'],who:isOld,pref:{mom:3,kind:2},op:['Breakfast time!','아침 먹을 시간이야!'],aff:6,log:'아침 식사를 함께 준비했어요',
- nodes:n=>({start:{...SAY([`Good morning, ${pn()}! Toast or pancakes?`,`잘 잤니, ${pn()}? 토스트? 팬케이크?`],[`Good morning, ${pn()}! What would you like for breakfast?`,`잘 잤니, ${pn()}? 아침으로 뭐 먹고 싶어?`],[`Morning, ${pn()}! What are you in the mood for this morning?`,`좋은 아침, ${pn()}! 오늘 아침엔 뭐가 당겨?`]),choices:[
+ nodes:n=>({start:{...SAY([`Good morning, ${pn()}! Toast or pancakes?`,`잘 잤니, ${pn()}? 토스트? 팬케이크?`],[`Good morning, ${pn()}! What would you like for breakfast?`,`잘 잤니, ${pn()}? 아침으로 뭐 먹고 싶어?`],[`Morning, ${pn()}! What are you in the mood for?`,`좋은 아침, ${pn()}! 뭐 먹고 싶어?`]),choices:[
   OK(...V(['Pancakes, please.','팬케이크 주세요.'],["I'd like pancakes, please.",'팬케이크 먹고 싶어요.'],['Pancakes sound perfect, thanks!','팬케이크가 딱 좋겠어요, 고마워요!']),{next:'b',fx:()=>mem('food',n.m.id,'pancakes')}),
   OK(...V(['Toast, please.','토스트 주세요.'],["I'd like toast, please.",'토스트 먹고 싶어요.'],['Just some toast would be great.','토스트면 충분해요.']),{next:'b',fx:()=>mem('food',n.m.id,'toast')}),
-  NO(...V(['Good night!','잘 자요!'],['Good night!','잘 자요!'],["I'm going back to bed.",'다시 자러 갈래요.']),"Ha ha, it's morning! Pancakes or toast?",'하하, 지금은 아침이야! 팬케이크? 아니면 토스트?')]},
+  NO(...V(['Good night!','잘 {자|자요}!'],['Good night!','잘 {자|자요}!'],["I'm going back to bed.",'다시 자러 갈래요.']),"Ha ha, it's morning! Pancakes or toast?",'하하, 지금은 아침이야! 팬케이크? 아니면 토스트?')]},
   b:{...SAY(["Okay! Get the milk, please. It's in the kitchen.",'좋아! 우유 좀 가져와 줘. 주방에 있어.'],["Okay! Can you get the milk for me? It's on the kitchen counter.",'좋아! 우유 좀 가져다줄래? 주방 조리대 위에 있어.'],["Sure thing! Could you grab the milk for me? It's on the kitchen counter.",'좋아! 우유 좀 가져다줄 수 있어? 주방 조리대 위에 있어.']),choices:[
    OK(...V(['Okay!','네!'],['Sure!','그럼요!'],["Sure, I'll grab it.",'네, 가져올게요.']),{fx:()=>{placeItem('milk',HOME.milk);Q({ev:'breakfast',type:'fetch',item:'milk',npc:n.m.id,ko:`${koName(n.m)}에게 우유 가져다주기`,en:'Bring the milk'})}}),
    NO(...V(['No, thank you.','아니요, 괜찮아요.'],['No, thank you.','아니요, 괜찮아요.'],["I'm not really hungry.",'별로 배 안 고파요.']),"Please? I'm making your breakfast!",'부탁해~ 네 아침 만드는 중이잖아!')]}}),
  done:n=>{const f=lastMem('food')||'toast',pk=f==='pancakes',fk=pk?'팬케이크':'토스트';return{start:{...SAY([pk?'Thank you! Here are your pancakes.':'Thank you! Here is your toast.',`고마워! 여기 ${fk}.`],[pk?`Thank you, ${pn()}! Here are your pancakes. Enjoy!`:`Thank you, ${pn()}! Here is your toast. Enjoy!`,`고마워! 여기 ${fk} 나왔어. 맛있게 먹어!`],[`Thanks, ${pn()}! Your ${f} ${pk?'are':'is'} ready. Enjoy ${pk?'them':'it'} while ${pk?"they're":"it's"} warm!`,`고마워! ${fk} 다 됐어. 따뜻할 때 먹어!`]),choices:[
-  OK(...V(['Thank you!','고마워요!'],['Thank you! It looks delicious.','고마워요! 맛있어 보여요.'],['Thanks! It smells amazing.','고마워요! 냄새 정말 좋아요.'])),OK(...V(['Yum!','냠!'],['Yum! Thanks!','냠! 고마워요!'],['This looks so good!','이거 정말 맛있어 보여요!']))]}}}},
+  OK(...V(['Thank you!','고마워{|요}!'],['Thank you! It looks delicious.','고마워요! 맛있어 보여요.'],['Thanks! It smells amazing.','고마워요! 냄새 정말 좋아요.'])),OK(...V(['Yum!','냠!'],['Yum! Thanks!','냠! 고마워요!'],['This looks so good!','이거 정말 맛있어 보여요!']))]}}}},
 {id:'teddy',lvl:1,per:['morning','afternoon'],who:m=>m.age==='kid',op:["Where's my teddy?",'내 곰 인형 어디 있지?'],aff:8,log:'{n}의 곰 인형을 찾아 줬어요',after:n=>mem('teddy',n.m.id),
  nodes:n=>{const r=hideItem('teddy');return{start:{...SAY([`${pn()}! Where is my teddy bear?`,`${pn()}! 내 곰 인형 어디 있어?`],[`${pn()}! Have you seen my teddy bear?`,`${pn()}! 내 곰 인형 봤어?`],[`${pn()}, have you seen my teddy bear anywhere? I can't find it.`,`${pn()}, 내 곰 인형 어디서 봤어? 못 찾겠어.`]),choices:[
   OK(...V(["I don't know. Let's look!",'몰라. 같이 찾아보자!'],["No, I haven't. Let's look for it!",'아니, 못 봤어. 같이 찾아보자!'],["No, I haven't. Don't worry, I'll help you look.",'아니, 못 봤어. 걱정 마, 같이 찾아 줄게.']),{next:'b'}),
   NO('Yes, I have a dog.','응, 나 강아지 있어.',"Huh? Not a dog. My teddy bear! It's brown and soft.",'응? 강아지 말고! 내 곰 인형! 갈색이고 폭신해.')]},
   b:{...SAY([`Thank you! Maybe ${r.at}.`,`고마워! ${r.ko}에 있을지도 몰라.`],[`Thank you! I think I left it ${r.at}.`,`고마워! ${r.ko}에 두고 온 것 같아.`],[`Thanks! I might have left it ${r.at}.`,`고마워! ${r.ko}에 두고 왔을지도 몰라.`]),ans:V('Okay!',"Okay, I'll find it!","Got it. I'll go check."),ansKo:V('알았어!','알았어, 찾아 줄게!','알겠어. 가서 볼게.'),fx:()=>Q({ev:'teddy',type:'fetch',item:'teddy',npc:n.m.id,ko:`${koName(n.m)}의 곰 인형 찾아 주기 (${r.ko})`,en:`Find the teddy bear ${r.at}`})}}},
- done:()=>({start:{...SAY(['My teddy bear! Thank you!','내 곰 인형! 고마워!'],['My teddy bear! You found it! Thank you so much!','내 곰 인형! 찾았구나! 정말 고마워!'],["You found my teddy bear! You're the best. Thank you so much!",'곰 인형 찾아 줬구나! 네가 최고야. 정말 고마워!']),choices:[OK("You're welcome!",'천만에!'),OK(...V(['Here you are.','여기 있어.'],['Here you are.','여기 있어.'],['No problem. Keep it safe!','별거 아니야. 잘 챙겨!']))]}})},
+ done:()=>({start:{...SAY(['My teddy bear! Thank you!','내 곰 인형! 고마워!'],['My teddy bear! You found it! Thank you so much!','내 곰 인형! 찾았구나! 정말 고마워!'],["You found my teddy bear! You're the best. Thank you so much!",'곰 인형 찾아 줬구나! 네가 최고야. 정말 고마워!']),choices:[OK("You're welcome!",'천만에{|요}!'),OK(...V(['Here you are.','여기 있어.'],['Here you are.','여기 있어.'],['No problem. Keep it safe!','별거 아니야. 잘 챙겨!']))]}})},
 {id:'remote',lvl:1,per:['afternoon','evening'],who:m=>m.age!=='kid',pref:{dad:3,grandpa:2},op:['Hmm, where is it?','음, 어디 갔지?'],aff:6,log:'{n}의 리모컨을 찾아 줬어요',
  nodes:n=>{hideItem('remote');return{start:{...SAY(['Where is the remote? Help me, please.','리모컨 어디 있지? 좀 도와줘.'],["Where's the remote control? Can you help me find it?",'리모컨 어디 갔지? 찾는 것 좀 도와줄래?'],["Have you seen the remote control? I've looked everywhere for it.",'리모컨 봤니? 온 데를 다 찾아봤는데.']),choices:[
   OK(...V(["Okay! I'll look.",'네! 찾아볼게요.'],["Sure. I'll find it for you.",'그럼요. 제가 찾아 드릴게요.'],["I'll help you look for it.",'찾는 거 도와드릴게요.']),{fx:()=>Q({ev:'remote',type:'fetch',item:'remote',npc:n.m.id,ko:`${koName(n.m)}의 리모컨 찾아 주기`,en:'Find the remote control'})}),
@@ -525,20 +575,20 @@ const EVENTS=[
  done:()=>({start:{...SAY(['The remote! Thank you! Watch TV with me?','리모컨! 고마워! 같이 TV 볼래?'],['There it is! Thanks a lot. Do you want to watch TV with me?','거기 있었구나! 정말 고마워. 같이 TV 볼래?'],['There it is! Thanks a lot. Do you feel like watching a movie with me later?','거기 있었구나! 고마워. 이따 같이 영화 볼래?']),choices:[OK(...V(['Yes!','네!'],['Sure!','좋아요!'],['Sounds fun!','재밌겠다!']),{fx:()=>{tvOn=true}}),OK(...V(['No, thanks.','아니요, 괜찮아요.'],['Maybe later.','나중에요.'],['Maybe another time.','다음에요.']))]}})},
 {id:'play',lvl:1,per:['afternoon','evening'],who:m=>isYoung(m)||m.pers==='playful',pref:{playful:3,kid:1},op:["Let's play!",'놀자!'],aff:8,log:'{n}와 공 던지기 놀이를 했어요',after:n=>mem('played',n.m.id),
  nodes:n=>({start:{...SAY(['Play with me?','나랑 놀래?'],['Would you like to play with me?','나랑 같이 놀래?'],['Hey, are you free? Do you want to play something with me?','저기, 시간 있어? 나랑 뭐 하고 놀래?']),choices:[
-  OK(...V(['Yes! What game?','응! 무슨 놀이?'],['Sure! What do you want to play?','좋아! 뭐 하고 놀고 싶어?'],['Sure! What do you have in mind?','좋아! 뭐 하고 싶은데?']),{next:'b'}),
-  OK(...V(['No, thanks.','아니, 괜찮아.'],['No, thank you. Maybe later.','아니, 괜찮아. 다음에 놀자.'],['Not right now, but maybe later?','지금은 말고, 이따 어때?']),{reply:'Oh... okay. Maybe later!',replyKo:'아… 알았어. 다음에 놀자!'})]},
+  OK(...V(['Yes! What game?','{응! 무슨 놀이?|네! 무슨 놀이요?}'],['Sure! What do you want to play?','{좋아! 뭐 하고 놀고 싶어?|좋아요! 뭐 하고 놀고 싶으세요?}'],['Sure! What do you have in mind?','{좋아! 뭐 하고 싶은데?|좋아요! 뭐 하고 싶으세요?}']),{next:'b'}),
+  OK(...V(['No, thanks.','{아니, 괜찮아|아니요, 괜찮아요}.'],['No, thank you. Maybe later.','{아니, 괜찮아. 다음에 놀자|아니요, 괜찮아요. 다음에 놀아요}.'],['Not right now, but maybe later?','{지금은 말고, 이따 어때?|지금 말고 이따가 어때요?}']),{reply:'Oh... okay. Maybe later!',replyKo:'아… 알았어. 다음에 놀자!'})]},
   b:{...SAY(["Let's play catch! Get the ball, please.",'공 던지기 하자! 공 좀 가져와 줘.'],["Let's play catch! Can you bring the ball? It's near the toy box.",'공 던지기 하자! 공 좀 가져올래? 장난감 상자 근처에 있어.'],['How about catch? Could you go get the ball? It should be near the toy box.','공 던지기 어때? 공 좀 가져다줄래? 장난감 상자 근처에 있을 거야.']),ans:V('Okay!','Okay!','Be right back!'),ansKo:V('알았어!','알았어!','금방 올게!'),fx:()=>{if(!items.ball.carried)placeItem('ball',HOME.ball);Q({ev:'play',type:'fetch',item:'ball',npc:n.m.id,ko:`${koName(n.m)}에게 공 가져다주기`,en:'Bring the ball'})}}}),
- done:()=>({start:{...SAY(['Catch! Yay! That was fun!','받아라! 야호! 재밌었어!'],['Catch! Yay! Ha ha, that was so much fun!','받아라! 야호! 하하, 진짜 재밌었어!'],["Nice catch! Ha ha, you're really good at this. Let's play again soon!",'잘 받았어! 하하, 너 진짜 잘한다. 또 금방 놀자!']),choices:[OK(...V(["Let's play again!",'또 놀자!'],["Let's play again tomorrow!",'내일 또 놀자!'],['That was a blast!','진짜 신났어!'])),OK(...V(['Fun!','재밌다!'],["You're good at this!",'너 잘한다!'],["You're not bad yourself!",'너도 꽤 잘하는데!']))]}})},
+ done:()=>({start:{...SAY(['Catch! Yay! That was fun!','받아라! 야호! 재밌었어!'],['Catch! Yay! Ha ha, that was so much fun!','받아라! 야호! 하하, 진짜 재밌었어!'],["Nice catch! Ha ha, you're really good at this. Let's play again soon!",'잘 받았어! 하하, 너 진짜 잘한다. 또 금방 놀자!']),choices:[OK(...V(["Let's play again!",'또 {놀자|놀아요}!'],["Let's play again tomorrow!",'내일 또 {놀자|놀아요}!'],['That was a blast!','진짜 신났어{|요}!'])),OK(...V(['Fun!','재밌{다|어요}!'],["You're good at this!",'{너 잘한다|진짜 잘하시네요}!'],["You're not bad yourself!",'{너도 꽤 잘하는데|꽤 잘하시는데요}!']))]}})},
 {id:'apple',lvl:1,per:['morning','afternoon','evening'],who:()=>true,op:["I'm a little hungry...",'배가 좀 고프네…'],aff:5,log:'{n}에게 사과를 가져다줬어요',
  nodes:n=>({start:{...SAY(["I'm hungry. An apple, please?",'배고파. 사과 줄래?'],["I'm a little hungry. Can you get me an apple from the kitchen?",'배가 좀 고프네. 주방에서 사과 하나 가져다줄래?'],["I'm starving. Would you mind bringing me an apple from the kitchen?",'배고파 죽겠어. 주방에서 사과 하나 가져다줄 수 있어?']),choices:[
-  OK(...V(['Okay!','알았어!'],["Sure, I'll get one.",'그럼, 가져올게.'],["Not at all. I'll be right back.",'물론이지. 금방 올게.']),{fx:()=>{if(!items.apple.carried)placeItem('apple',HOME.apple);Q({ev:'apple',type:'fetch',item:'apple',npc:n.m.id,ko:`${koName(n.m)}에게 사과 가져다주기`,en:'Bring an apple'})}}),
-  NO("I'm a little sleepy.",'나 좀 졸려.',"Not sleepy. Hungry! An apple, please.",'졸린 거 말고, 배고프다고! 사과 부탁해.')]}}),
- done:()=>({start:{...SAY(['Yum! Thank you!','냠! 고마워!'],['Mmm, thank you! This apple is so sweet.','음~ 고마워! 이 사과 정말 달다.'],['Mmm, thanks! This apple is really sweet and juicy.','음~ 고마워! 이 사과 정말 달고 즙이 많다.']),choices:[OK("You're welcome!",'천만에!'),OK(...V(['Enjoy!','맛있게 먹어!'],['Enjoy!','맛있게 먹어!'],['Glad you like it!','좋아하니 다행이다!']))]}})},
+  OK(...V(['Okay!','알았어{|요}!'],["Sure, I'll get one.",'{응, 가져올게|네, 가져올게요}.'],["Not at all. I'll be right back.",'{물론이지. 금방 올게|그럼요. 금방 올게요}.']),{fx:()=>{if(!items.apple.carried)placeItem('apple',HOME.apple);Q({ev:'apple',type:'fetch',item:'apple',npc:n.m.id,ko:`${koName(n.m)}에게 사과 가져다주기`,en:'Bring an apple'})}}),
+  NO("I'm a little sleepy.",'{나 좀 졸려|저 좀 졸려요}.',"Not sleepy. Hungry! An apple, please.",'졸린 거 말고, 배고프다고! 사과 부탁해.')]}}),
+ done:()=>({start:{...SAY(['Yum! Thank you!','냠! 고마워!'],['Mmm, thank you! This apple is so sweet.','음~ 고마워! 이 사과 정말 달다.'],['Mmm, thanks! This apple is really sweet and juicy.','음~ 고마워! 이 사과 정말 달고 즙이 많다.']),choices:[OK("You're welcome!",'천만에{|요}!'),OK(...V(['Enjoy!','맛있게 {먹어|드세요}!'],['Enjoy!','맛있게 {먹어|드세요}!'],['Glad you like it!','{맛있다니 다행이다|맛있다니 다행이에요}!']))]}})},
 {id:'towel',lvl:1,per:['morning','evening'],who:()=>true,op:['Can you help me?','좀 도와줄래?'],aff:5,log:'{n}에게 수건을 가져다줬어요',
  nodes:n=>({start:{...SAY(["I need a towel. It's in the bedroom.",'수건이 필요해. 침실에 있어.'],["Can you help me? I need a towel. I think it's in the bedroom.",'좀 도와줄래? 수건이 필요해. 침실에 있을 거야.'],["Could you do me a favor? I need a towel, and I think there's one in the bedroom.",'부탁 하나 들어줄래? 수건이 필요한데, 침실에 하나 있을 거야.']),choices:[
-  OK(...V(['Okay!','알았어!'],["Sure. I'll bring it.",'그럼. 가져다줄게.'],["Sure, I'll go get it.",'응, 가서 가져올게.']),{fx:()=>{if(!items.towel.carried)placeItem('towel',HOME.towel);Q({ev:'towel',type:'fetch',item:'towel',npc:n.m.id,ko:'침실에서 수건 가져다주기',en:'Bring a towel from the bedroom'})}}),
-  NO('I need a towel, too.','나도 수건 필요해.',"Ha ha. Can you bring me one first, please?",'하하. 나한테 먼저 하나 가져다줄래?')]}}),
- done:()=>({start:{...SAY(['Thank you!','고마워!'],['Thanks a lot! Now I can wash my face.','정말 고마워! 이제 세수할 수 있겠다.'],['Perfect, thank you! Now I can finally wash up.','완벽해, 고마워! 이제 드디어 씻을 수 있겠다.']),choices:[OK(...V(["You're welcome!",'천만에!'],['No problem!','별거 아니야!'],['Anytime!','언제든지!']))]}})},
+  OK(...V(['Okay!','알았어{|요}!'],["Sure. I'll bring it.",'{응, 가져다줄게|네, 가져다드릴게요}.'],["Sure, I'll go get it.",'{응, 가서 가져올게|네, 가서 가져올게요}.']),{fx:()=>{if(!items.towel.carried)placeItem('towel',HOME.towel);Q({ev:'towel',type:'fetch',item:'towel',npc:n.m.id,ko:'침실에서 수건 가져다주기',en:'Bring a towel from the bedroom'})}}),
+  NO('I need a towel, too.','{나도 수건 필요해|저도 수건 필요해요}.',"Ha ha. Can you bring me one first, please?",'하하. 나한테 먼저 하나 가져다줄래?')]}}),
+ done:()=>({start:{...SAY(['Thank you!','고마워!'],['Thanks a lot! Now I can wash my face.','정말 고마워! 이제 세수할 수 있겠다.'],['Perfect, thank you! Now I can finally wash up.','완벽해, 고마워! 이제 드디어 씻을 수 있겠다.']),choices:[OK(...V(["You're welcome!",'천만에{|요}!'],['No problem!','{별거 아니야|별말씀을요}!'],['Anytime!','언제든지{|요}!']))]}})},
 {id:'dinner',lvl:1,per:['evening'],before:19.6,who:isOld,pref:{mom:2,dad:2},op:["What's for dinner?",'저녁 뭐 먹을까?'],aff:6,log:'가족과 함께 저녁을 먹었어요',
  nodes:n=>({start:{...SAY(['Dinner time! Pizza, spaghetti, or curry?','저녁 시간! 피자, 스파게티, 카레 중에 뭐 먹을까?'],['What should we have for dinner tonight?','오늘 저녁은 뭐 먹을까?'],['What do you feel like having for dinner tonight?','오늘 저녁은 뭐가 먹고 싶어?']),choices:[
   OK(...V(['Pizza, please!','피자요!'],['How about pizza?','피자 어때요?'],["I've been craving pizza all day.",'하루 종일 피자가 당겼어요.']),{next:'b',fx:()=>mem('dinner',n.m.id,'pizza')}),
@@ -547,30 +597,30 @@ const EVENTS=[
   NO('I had breakfast.','아침 먹었어요.',"That was this morning! What about dinner?",'그건 아침이었지! 저녁은?')]},
   b:{...SAY(['Good! Set the table, please.','좋아! 식탁 좀 차려 줘.'],['Good idea! Can you set the table, please?','좋은 생각이야! 식탁 좀 차려 줄래?'],['Great choice! Would you mind setting the table for us?','좋은 선택이야! 식탁 좀 차려 줄 수 있어?']),choices:[
    OK(...V(['Okay!','네!'],['Sure! I can do that.','네! 제가 할게요.'],["No problem. I'm on it!",'문제없어요. 바로 할게요!']),{fx:()=>Q({ev:'dinner',type:'go',to:'table',npc:n.m.id,instant:1,ko:'식탁 차리기 (주방 식탁에서 E)',en:'Set the table',onGo:startDinner})}),
-   NO("I'm full.",'배불러요.',"Not yet! We haven't eaten dinner.",'아직이야! 저녁도 안 먹었잖아.')]}}),
- done:()=>{const f=lastMem('dinner')||'pizza',k={pizza:'피자',spaghetti:'스파게티','curry and rice':'카레라이스'}[f];return{start:{...SAY(["Dinner is ready! Let's eat!",'저녁 다 됐다! 먹자!'],[`Dinner is ready! Let's eat together. We have ${f}!`,`저녁 다 됐다! 다 같이 먹자. ${k}야!`],[`Dinner's ready, everyone! Come sit down. The ${f} is still hot!`,`다들 저녁 먹자! 와서 앉아. ${k} 아직 따끈해!`]),choices:[OK(...V(['Yum!','맛있겠다!'],['It smells great!','냄새 정말 좋아요!'],['Everything looks amazing!','다 정말 맛있어 보여요!'])),OK(...V(['Thank you!','고마워요!'],['Thank you for dinner!','저녁 고마워요!'],['Thanks for making dinner!','저녁 만들어 줘서 고마워요!']))]}}}},
+   NO("I'm full.",'배불러{|요}.',"Not yet! We haven't eaten dinner.",'아직이야! 저녁도 안 먹었잖아.')]}}),
+ done:()=>{const f=lastMem('dinner')||'pizza',k={pizza:'피자',spaghetti:'스파게티','curry and rice':'카레라이스'}[f];return{start:{...SAY(["Dinner is ready! Let's eat!",'저녁 다 됐다! 먹자!'],[`Dinner is ready! Let's eat together. We have ${f}!`,`저녁 다 됐다! 다 같이 먹자. ${k}야!`],[`Dinner's ready, everyone! Come sit down. The ${f} is still hot!`,`다들 저녁 먹자! 와서 앉아. ${k} 아직 따끈해!`]),choices:[OK(...V(['Yum!','맛있겠다!'],['It smells great!','냄새 정말 좋아요!'],['Everything looks amazing!','다 정말 맛있어 보여요!'])),OK(...V(['Thank you!','고마워{|요}!'],['Thank you for dinner!','저녁 고마워요!'],['Thanks for making dinner!','저녁 만들어 줘서 고마워요!']))]}}}},
 {id:'feel',lvl:1,per:['afternoon','evening'],approach:false,instant:1,who:m=>m.pers==='shy'?m.aff>=15:m.aff>=38,pref:{shy:4},op:['...','(한숨)'],aff:12,log:'{n}의 고민을 들어 줬어요',after:n=>mem('sad',n.m.id),
  nodes:n=>{const f=V(...FEEL[n.m.age]);return{start:{say:'...',ko:'(조용히 앉아 있어요. 기분이 안 좋아 보여요.)',choices:[
-  OK(...V(['Are you okay?','괜찮아?'],['Are you okay? You look sad.','괜찮아? 슬퍼 보여.'],['Hey, is everything okay? You seem a little down.','저기, 괜찮아? 좀 기운 없어 보여.']),{next:'b'}),
-  NO("Let's eat pizza!",'피자 먹자!',"...Not now. I'm not hungry.",'…지금은 말고. 배 안 고파.')]},
-  b:{say:f[0],ko:f[1],choices:[OK(...V(["Oh, I'm sorry.",'아, 속상하겠다.'],["I'm sorry to hear that.",'그랬구나, 속상했겠다.'],['That sounds really hard. I\'m sorry.','정말 힘들었겠다. 속상했지.']),{next:'c'}),OK(...V(['Do you want a hug?','안아 줄까?'],['Do you want to talk about it?','얘기해 볼래?'],['Do you want to talk about it?','얘기해 볼래?']),{next:'c'}),NO('Great!','잘됐다!',"Great? Hmm... it's not great for me.",'잘됐다고? 음… 나한테는 안 좋은 일인데.')]},
-  c:{...SAY(['Thank you. I feel better.','고마워. 기분이 좀 나아졌어.'],['Thanks for asking. I feel a little better now.','물어봐 줘서 고마워. 이제 기분이 조금 나아졌어.'],['Thanks for listening. Talking to you really helped.','들어 줘서 고마워. 너랑 얘기하니까 정말 도움이 됐어.']),choices:[OK(...V(["I'm here for you.",'내가 있잖아.'],["I'm always here for you.",'난 언제나 네 편이야.'],["I'm always here if you need me.",'필요하면 언제든 내가 있어.'])),OK('Cheer up!','힘내!')]}}}},
+  OK(...V(['Are you okay?','{괜찮아|괜찮으세요}?'],['Are you okay? You look sad.','{괜찮아? 슬퍼 보여|괜찮으세요? 슬퍼 보여요}.'],['Hey, is everything okay? You seem a little down.','{저기, 괜찮아? 좀 기운 없어 보여|저기, 괜찮으세요? 좀 기운 없어 보여요}.']),{next:'b'}),
+  NO("Let's eat pizza!",'피자 {먹자|먹어요}!',"...Not now. I'm not hungry.",'…지금은 말고. 배 안 고파.')]},
+  b:{say:f[0],ko:f[1],choices:[OK(...V(["Oh, I'm sorry.",'{아, 속상하겠다|아, 속상하시겠어요}.'],["I'm sorry to hear that.",'{그랬구나, 속상했겠다|그러셨구나, 속상하셨겠어요}.'],['That sounds really hard. I\'m sorry.','{정말 힘들었겠다|정말 힘드셨겠어요}.']),{next:'c'}),OK(...V(['Do you want a hug?','{안아 줄까|안아 드릴까요}?'],['Do you want to talk about it?','{얘기해 볼래|얘기해 보실래요}?'],['Do you want to talk about it?','{얘기해 볼래|얘기해 보실래요}?']),{next:'c'}),NO('Great!','잘됐다{|요}!',"Great? Hmm... it's not great for me.",'잘됐다고? 음… 나한테는 안 좋은 일인데.')]},
+  c:{...SAY(['Thank you. I feel better.','고마워. 기분이 좀 나아졌어.'],['Thanks for asking. I feel a little better now.','물어봐 줘서 고마워. 이제 기분이 조금 나아졌어.'],['Thanks for listening. Talking to you really helped.','들어 줘서 고마워. 너랑 얘기하니까 정말 도움이 됐어.']),choices:[OK(...V(["I'm here for you.",'{내가 있잖아|제가 있잖아요}.'],["I'm always here for you.",'{난 언제나 네 편이야|저는 언제나 곁에 있을게요}.'],["I'm always here if you need me.",'{필요하면 언제든 내가 있어|필요하면 언제든 말씀하세요}.'])),OK('Cheer up!','힘{내|내세요}!')]}}}},
 {id:'book',lvl:1,per:['afternoon','evening'],who:m=>isYoung(m)||m.pers==='curious',pref:{curious:3},op:['Can you read with me?','같이 책 읽을래?'],aff:7,log:'{n}와 그림책을 읽었어요',
  nodes:n=>({start:{...SAY(["Read a book with me? It's by the bookshelf.",'나랑 책 읽을래? 책장 옆에 있어.'],["Can you read this book with me? It's by the bookshelf.",'나랑 그림책 같이 읽을래? 책장 옆에 있어.'],['Would you read this picture book with me? I left it by the bookshelf.','나랑 이 그림책 읽어 줄래? 책장 옆에 뒀어.']),choices:[
-  OK(...V(['Okay!','좋아!'],["Sure! I'll get it.",'좋아! 가져올게.'],["I'd love to. Let me go get it.",'좋지. 가서 가져올게.']),{fx:()=>{if(!items.book.carried)placeItem('book',HOME.book);Q({ev:'book',type:'fetch',item:'book',npc:n.m.id,ko:`${koName(n.m)}에게 그림책 가져다주기`,en:'Bring the picture book'})}}),
-  NO('I can swim.','나 수영할 수 있어.',"Ha ha, not swim. Read! Can you get the book?",'하하, 수영 말고 읽자고! 책 가져다줄래?')]}}),
- done:()=>({start:{...SAY(['Look! What animal is this? "Meow!"','봐 봐! 이건 무슨 동물이야? "야옹!"'],['Look! What is this animal? It says "meow."','봐 봐! 이 동물은 뭐야? "야옹" 한대.'],['Look at this picture! Which animal do you think says "meow"?','이 그림 좀 봐! "야옹" 하는 동물은 뭘까?']),choices:[OK(...V(["It's a cat.",'고양이야.'],["It's a cat.",'고양이야.'],["That's definitely a cat.",'그건 당연히 고양이지.']),{next:'b'}),NO("It's a dog.",'개야.',"No, dogs say \"woof.\" This one says \"meow.\"",'아니, 개는 "멍멍" 하잖아. 이건 "야옹"이래.')]},
-  b:{...SAY(['"The cat sat on the mat." I love this book!','"고양이가 매트 위에 앉았어요." 이 책 좋아!'],['"The cat sat on the mat." Ha ha! I love this book.','"고양이가 매트 위에 앉았어요." 하하! 이 책 너무 좋아.'],['"The cat sat on the mat." Ha ha! Can we read another one tomorrow?','"고양이가 매트 위에 앉았어요." 하하! 내일 또 다른 거 읽어 줄 수 있어?']),choices:[OK(...V(['Me too!','나도!'],["Me too! Let's read more tomorrow.",'나도! 내일 또 읽자.'],["Of course! It's a promise.",'물론이지! 약속할게.']))]}})},
+  OK(...V(['Okay!','좋아{|요}!'],["Sure! I'll get it.",'{좋아! 가져올게|좋아요! 가져올게요}.'],["I'd love to. Let me go get it.",'{좋지. 가서 가져올게|좋아요. 가서 가져올게요}.']),{fx:()=>{if(!items.book.carried)placeItem('book',HOME.book);Q({ev:'book',type:'fetch',item:'book',npc:n.m.id,ko:`${koName(n.m)}에게 그림책 가져다주기`,en:'Bring the picture book'})}}),
+  NO('I can swim.','{나 수영할 수 있어|저 수영할 수 있어요}.',"Ha ha, not swim. Read! Can you get the book?",'하하, 수영 말고 읽자고! 책 가져다줄래?')]}}),
+ done:()=>({start:{...SAY(['Look! What animal is this? "Meow!"','봐 봐! 이건 무슨 동물이야? "야옹!"'],['Look! What is this animal? It says "meow."','봐 봐! 이 동물은 뭐야? "야옹" 한대.'],['Look at this picture! Which animal do you think says "meow"?','이 그림 좀 봐! "야옹" 하는 동물은 뭘까?']),choices:[OK(...V(["It's a cat.",'고양이{야|예요}.'],["It's a cat.",'고양이{야|예요}.'],["That's definitely a cat.",'{그건 당연히 고양이지|그건 당연히 고양이죠}.']),{next:'b'}),NO("It's a dog.",'개{야|예요}.',"No, dogs say \"woof.\" This one says \"meow.\"",'아니, 개는 "멍멍" 하잖아. 이건 "야옹"이래.')]},
+  b:{...SAY(['"The cat sat on the mat." I love this book!','"고양이가 매트 위에 앉았어요." 이 책 좋아!'],['"The cat sat on the mat." Ha ha! I love this book.','"고양이가 매트 위에 앉았어요." 하하! 이 책 너무 좋아.'],['"The cat sat on the mat." Ha ha! Can we read another one tomorrow?','"고양이가 매트 위에 앉았어요." 하하! 내일 또 다른 거 읽어 줄 수 있어?']),choices:[OK(...V(['Me too!','{나도|저도요}!'],["Me too! Let's read more tomorrow.",'{나도! 내일 또 읽자|저도요! 내일 또 읽어요}.'],["Of course! It's a promise.",'{물론이지! 약속할게|물론이죠! 약속할게요}.']))]}})},
 {id:'jacket',lvl:2,per:['afternoon'],who:isOld,op:["Where's my jacket?",'내 재킷 어디 있지?'],aff:6,log:'{n}의 외출 준비를 도왔어요',after:n=>{mem('cookies',n.m.id);goOut(n,dur(100),["We're home! I bought some cookies!",'다녀왔어! 쿠키 사 왔어!'])},
- nodes:n=>({start:{...SAY(["I'm going to the store. It's cold outside. Can you bring my jacket? It's by the front door.",'가게에 다녀올게. 밖이 추워. 재킷 좀 가져다줄래? 현관에 있어.'],["I'm going to the store. It's cold outside. Can you bring my jacket? It's by the front door.",'가게에 다녀올게. 밖이 추워. 재킷 좀 가져다줄래? 현관에 있어.'],["I'm heading out to the store, and it's freezing outside. Could you bring me my jacket? It's by the front door.",'가게에 좀 다녀올게. 밖이 엄청 추워. 재킷 좀 가져다줄래? 현관에 있어.']),choices:[
+ nodes:n=>({start:{...SAY(["I'm going to the store. Can you bring my jacket? It's by the front door.",'가게에 다녀올게. 재킷 좀 가져다줄래? 현관에 있어.'],["I'm going to the store. Can you bring my jacket? It's by the front door.",'가게에 다녀올게. 재킷 좀 가져다줄래? 현관에 있어.'],["I'm heading out to the store. Could you grab my jacket for me? It's by the front door.",'가게에 좀 다녀올게. 재킷 좀 가져다줄래? 현관에 있어.']),choices:[
   OK(...V(["Okay, I'll get it.",'네, 가져올게요.'],["Okay, I'll get it.",'네, 가져올게요.'],["Sure, I'll bring it right over.",'네, 바로 가져다드릴게요.']),{fx:()=>{if(!items.jacket.carried)placeItem('jacket',HOME.jacket);Q({ev:'jacket',type:'fetch',item:'jacket',npc:n.m.id,ko:`${koName(n.m)}에게 재킷 가져다주기`,en:'Bring the jacket'})}}),
-  NO("It's hot today.",'오늘 더워요.',"Hmm, no. It's cold! Brr.",'음, 아니야. 춥다니까! 으으.')]}}),
+  NO("It's hot today.",'오늘 더워요.',"Hmm, I'd still like my jacket, please.",'음, 그래도 재킷이 필요해.')]}}),
  done:()=>({start:{...SAY(["Thank you! I'll be back soon. Do you want anything from the store?",'고마워! 금방 올게. 가게에서 뭐 사다 줄까?'],["Thank you! I'll be back soon. Do you want anything from the store?",'고마워! 금방 올게. 가게에서 뭐 사다 줄까?'],["Thanks, I owe you one! Can I pick up anything for you while I'm out?",'고마워, 신세 졌다! 나간 김에 뭐 사다 줄까?']),choices:[OK(...V(['Some cookies, please!','쿠키 사다 주세요!'],['Some cookies, please!','쿠키 사다 주세요!'],['Could you get some cookies?','쿠키 좀 사다 주실래요?'])),OK(...V(["No, thanks. See you later!",'괜찮아요. 이따 봐요!'],["No, thanks. See you later!",'괜찮아요. 이따 봐요!'],["I'm good, thanks. See you later!",'괜찮아요. 이따 봐요!']))]}})},
 {id:'prank',lvl:1,per:['morning','afternoon','evening'],who:m=>m.pers==='playful',op:['Hehe! Guess what?','히히! 있잖아~'],aff:7,log:'{n}가 숨긴 장난감 자동차를 찾았어요',
  nodes:n=>{const r=hideItem('car');return{start:{...SAY(['Hehe! I hid my toy car. Find it!','히히! 장난감 자동차 숨겼지롱. 찾아 봐!'],['Hehe! I hid my toy car somewhere. Can you find it?','히히! 장난감 자동차를 어딘가에 숨겼지롱. 찾을 수 있어?'],["Hehe, I hid my toy car somewhere in the house. I bet you can't find it!",'히히, 장난감 자동차를 집 어딘가에 숨겼지롱. 못 찾을걸!']),choices:[
-  OK(...V(["Okay! I'll find it.",'좋아! 찾아낼게.'],["Okay! I'll find it.",'좋아! 찾아낼게.'],['Challenge accepted!','도전 받아들인다!']),{fx:()=>Q({ev:'prank',type:'fetch',item:'car',npc:n.m.id,ko:`${koName(n.m)}가 숨긴 장난감 자동차 찾기`,en:'Find the hidden toy car'})}),
-  OK(...V(['Where? Give me a hint!','어디? 힌트 줘!'],['Where is it? Give me a hint!','어디 있어? 힌트 줘!'],['Come on, give me a little hint!','에이, 힌트 좀 줘!']),{reply:`Hmm... it's ${r.at}! Hehe.`,replyKo:`음… ${r.ko}에 있어! 히히.`,fx:()=>Q({ev:'prank',type:'fetch',item:'car',npc:n.m.id,ko:`장난감 자동차 찾기 (${r.ko})`,en:`Find the toy car ${r.at}`})})]}}},
- done:()=>({start:{...SAY(['You found it! Wow!','찾았네! 와!'],["Wow, you found it! You're a good finder!",'와, 찾았네! 너 진짜 잘 찾는다!'],["No way, you found it already? You're way too good at this!",'말도 안 돼, 벌써 찾았어? 너 너무 잘한다!']),choices:[OK(...V(['That was fun!','재밌었어!'],['That was fun!','재밌었어!'],['That was too easy!','너무 쉬웠어!'])),OK('Hide it again!','또 숨겨 봐!')]}})},
+  OK(...V(["Okay! I'll find it.",'{좋아! 찾아낼게|좋아요! 찾아낼게요}.'],["Okay! I'll find it.",'{좋아! 찾아낼게|좋아요! 찾아낼게요}.'],['Challenge accepted!','{도전 받아들인다|도전 받아들일게요}!']),{fx:()=>Q({ev:'prank',type:'fetch',item:'car',npc:n.m.id,ko:`${koName(n.m)}가 숨긴 장난감 자동차 찾기`,en:'Find the hidden toy car'})}),
+  OK(...V(['Where? Give me a hint!','{어디? 힌트 줘|어디요? 힌트 주세요}!'],['Where is it? Give me a hint!','{어디 있어? 힌트 줘|어디 있어요? 힌트 주세요}!'],['Come on, give me a little hint!','{에이, 힌트 좀 줘|에이, 힌트 좀 주세요}!']),{reply:`Hmm... it's ${r.at}! Hehe.`,replyKo:`음… ${r.ko}에 있어! 히히.`,fx:()=>Q({ev:'prank',type:'fetch',item:'car',npc:n.m.id,ko:`장난감 자동차 찾기 (${r.ko})`,en:`Find the toy car ${r.at}`})})]}}},
+ done:()=>({start:{...SAY(['You found it! Wow!','찾았네! 와!'],["Wow, you found it! You're a good finder!",'와, 찾았네! 너 진짜 잘 찾는다!'],["No way, you found it already? You're way too good at this!",'말도 안 돼, 벌써 찾았어? 너 너무 잘한다!']),choices:[OK(...V(['That was fun!','재밌었어{|요}!'],['That was fun!','재밌었어{|요}!'],['That was too easy!','너무 쉬웠어{|요}!'])),OK('Hide it again!','또 {숨겨 봐|숨겨 보세요}!')]}})},
 {id:'tidy',lvl:2,per:['afternoon','evening'],who:isOld,pref:{kind:3},op:['Oh, what a mess!','어머, 어질러져 있네!'],aff:6,log:'장난감을 정리했어요',
  nodes:n=>({start:{...SAY(['There are toys on the floor. Can you put the toy car in the toy box, please?','바닥에 장난감이 있네. 장난감 자동차를 장난감 상자에 넣어 줄래?'],['There are toys on the floor. Can you put the toy car in the toy box, please?','바닥에 장난감이 있네. 장난감 자동차를 장난감 상자에 넣어 줄래?'],["The living room's a bit of a mess. Could you put the toy car back in the toy box?",'거실이 좀 어질러졌네. 장난감 자동차 좀 장난감 상자에 다시 넣어 줄래?']),choices:[
   OK(...V(["Sure, I'll clean up.",'네, 정리할게요.'],["Sure, I'll clean up.",'네, 정리할게요.'],["Sure, I'll tidy up.",'네, 치울게요.']),{fx:()=>{if(!items.car.carried)placeItem('car',[-1.2,0,-.2+Math.random()]);Q({ev:'tidy',type:'fetch',item:'car',to:'toybox',npc:n.m.id,ko:'장난감 자동차를 장난감 상자에 넣기',en:'Put the toy car in the toy box'})}}),
@@ -582,19 +632,27 @@ const EVENTS=[
   c:{...SAY(['He was small and white. He loved to run in the park!','작고 하얀 강아지였어. 공원에서 뛰어다니는 걸 정말 좋아했지!'],['He was small and white. He loved to run in the park!','작고 하얀 강아지였어. 공원에서 뛰어다니는 걸 정말 좋아했지!'],['He was tiny and white, and full of energy. Every morning, we raced each other to the park!','아주 작고 하얀 녀석이었는데, 기운이 넘쳤지. 매일 아침 공원까지 같이 달리기 시합을 했단다!']),choices:[OK('I want a dog, too!','저도 강아지 키우고 싶어요!'),OK(...V(['That sounds lovely.','정말 멋져요.'],['That sounds lovely.','정말 멋져요.'],['That sounds like so much fun.','정말 재밌었겠어요.']))]}})},
 {id:'vocab',lvl:1,per:['morning','afternoon','evening'],instant:1,who:m=>m.pers==='curious'||m.age==='kid',pref:{curious:3},op:['Hey! Question!','저기! 질문 있어!'],aff:4,log:'{n}에게 영어 단어를 알려 줬어요',nodes:n=>vocabNodes(n)},
 {id:'homework',lvl:1,per:['afternoon','evening'],instant:1,who:m=>m.age==='teen'||m.age==='kid',op:['Help! Homework!','도와줘! 숙제!'],aff:5,log:'{n}의 숙제를 도와줬어요',
- nodes:()=>{const w=pick(V([['apple','A-P-P-L-E','A-P-L-E'],['happy','H-A-P-P-Y','H-A-P-Y']],[['kitchen','K-I-T-C-H-E-N','K-I-C-H-E-N'],['friend','F-R-I-E-N-D','F-R-E-N-D']],[['beautiful','B-E-A-U-T-I-F-U-L','B-E-U-T-I-F-U-L'],['Wednesday','W-E-D-N-E-S-D-A-Y','W-E-N-S-D-A-Y']]));return{start:{say:`Can you help me with my English homework? How do you spell "${w[0]}"?`,ko:`영어 숙제 좀 도와줄래? "${w[0]}"는 철자가 어떻게 돼?`,choices:[OK(w[1]+'.','('+w[1]+')',{reply:'Thank you! You are so smart.',replyKo:'고마워! 너 정말 똑똑하다.'}),NO(w[2]+'.','('+w[2]+')',"Hmm, are you sure? Let me check... I think that's wrong.",'음, 확실해? 확인해 볼게… 틀린 것 같은데.')]}}}},
+ nodes:()=>{const w=pick(V([['apple','A-P-P-L-E','A-P-L-E'],['happy','H-A-P-P-Y','H-A-P-Y']],[['kitchen','K-I-T-C-H-E-N','K-I-C-H-E-N'],['friend','F-R-I-E-N-D','F-R-E-N-D']],[['beautiful','B-E-A-U-T-I-F-U-L','B-E-U-T-I-F-U-L'],['Wednesday','W-E-D-N-E-S-D-A-Y','W-E-N-S-D-A-Y']]));return{start:{keepEn:1,say:`Can you help me with my English homework? How do you spell "${w[0]}"?`,ko:`영어 숙제 좀 도와줄래? "${w[0]}"는 철자가 어떻게 돼?`,choices:[OK(w[1]+'.','('+w[1]+')',{reply:'Thank you! You are so smart.',replyKo:'고마워! 너 정말 똑똑하다.'}),NO(w[2]+'.','('+w[2]+')',"Hmm, are you sure? Let me check... I think that's wrong.",'음, 확실해? 확인해 볼게… 틀린 것 같은데.')]}}}},
 {id:'weather',lvl:2,per:['morning'],instant:1,who:isOld,op:['Look outside!','밖 좀 봐!'],aff:4,log:'{n}와 날씨 이야기를 했어요',
  nodes:()=>({start:{...SAY(['Look outside! Do you think it will rain today?','밖 좀 봐! 오늘 비가 올 것 같니?'],['Look outside! Do you think it will rain today?','밖 좀 봐! 오늘 비가 올 것 같니?'],['Take a look outside. Those clouds look pretty dark. Do you think it\'s going to rain?','밖 좀 봐. 구름이 꽤 어둡네. 비가 올 것 같니?']),choices:[OK("Maybe. Let's take an umbrella.",'그럴지도요. 우산 챙겨요.',{reply:"Good idea. The umbrella is by the front door.",replyKo:'좋은 생각이야. 우산은 현관에 있어.'}),OK("I think it will be sunny.",'맑을 것 같아요.',{reply:"I hope so! Let's go for a walk later.",replyKo:'그러면 좋겠다! 이따 산책 가자.'}),NO('I ate lunch.','점심 먹었어요.',"Ha ha. I asked about the weather!",'하하. 날씨를 물어본 거야!')]}})},
 {id:'cookies',lvl:1,per:['afternoon','evening'],instant:1,who:m=>m.aff>=60&&(m.pers==='kind'||m.pers==='cheerful'||isOld(m)),op:['I have a surprise!','깜짝 선물이 있어!'],aff:4,log:'{n}가 쿠키를 구워 줬어요',
- nodes:()=>({start:{...SAY([`${pn()}, cookies for you!`,`${pn()}, 너 주려고 쿠키 만들었어!`],[`${pn()}, I made some cookies for you!`,`${pn()}, 너 주려고 쿠키 구웠어!`],[`${pn()}, I baked a batch of cookies just for you. Try one!`,`${pn()}, 너만을 위해 쿠키 한 판 구웠어. 하나 먹어 봐!`]),choices:[OK(...V(['Thank you!','고마워요!'],['Wow, thank you so much!','와, 정말 고마워요!'],['Wow, these are amazing! Thank you!','와, 이거 진짜 맛있어요! 고마워요!'])),OK("You're the best!",'최고예요!'),NO('No, I made them.','아니요, 제가 만들었어요.',"Ha ha, no! I made them for you!",'하하, 아니야! 내가 널 위해 만들었어!')]}})},
+ nodes:()=>({start:{...SAY([`${pn()}, cookies for you!`,`${pn()}, 너 주려고 쿠키 만들었어!`],[`${pn()}, I made some cookies for you!`,`${pn()}, 너 주려고 쿠키 구웠어!`],[`${pn()}, I baked a batch of cookies just for you. Try one!`,`${pn()}, 너만을 위해 쿠키 한 판 구웠어. 하나 먹어 봐!`]),choices:[OK(...V(['Thank you!','고마워{|요}!'],['Wow, thank you so much!','와, 정말 고마워{|요}!'],['Wow, these are amazing! Thank you!','{와, 이거 진짜 맛있다! 고마워|와, 이거 진짜 맛있어요! 고마워요}!'])),OK("You're the best!",'{최고야|최고예요}!'),NO('No, I made them.','{아니, 내가 만들었어|아니요, 제가 만들었어요}.',"Ha ha, no! I made them for you!",'하하, 아니야! 내가 널 위해 만들었어!')]}})},
 {id:'salt',lvl:1,per:['evening'],special:1,approach:false,instant:1,who:()=>true,op:['Excuse me...','저기…'],aff:4,log:'저녁 식탁에서 소금을 건넸어요',
- nodes:()=>({start:{...SAY(['Salt, please?','소금 줄래?'],['Can you pass me the salt, please?','소금 좀 건네줄래?'],['Could you pass me the salt, please?','소금 좀 건네줄 수 있어?']),choices:[OK('Here you are.','여기 있어요.',{reply:'Thank you!',replyKo:'고마워!'}),NO('Thank you.','고마워요.',"Ha ha. No, can you give the salt to me?",'하하. 아니, 소금을 나한테 건네달라는 거야.'),NO("I'm full.",'배불러요.',"Okay, but can you pass me the salt?",'알았어, 그래도 소금 좀 건네줄래?')]}})},
+ nodes:()=>({start:{...SAY(['Salt, please?','소금 줄래?'],['Can you pass me the salt, please?','소금 좀 건네줄래?'],['Could you pass me the salt, please?','소금 좀 건네줄 수 있어?']),choices:[OK('Here you are.','여기 있어{|요}.',{reply:'Thank you!',replyKo:'고마워!'}),NO('Thank you.','고마워{|요}.',"Ha ha. No, can you give the salt to me?",'하하. 아니, 소금을 나한테 건네달라는 거야.'),NO("I'm full.",'배불러{|요}.',"Okay, but can you pass me the salt?",'알았어, 그래도 소금 좀 건네줄래?')]}})},
 {id:'bedtime',lvl:1,per:['night'],special:1,instant:1,who:()=>true,pref:{adult:3,senior:2},op:["It's getting late!",'벌써 늦었네!'],aff:3,log:'',
- nodes:()=>({start:{...SAY(["It's 9 o'clock. Time for bed!",'9시야. 잘 시간이야!'],["It's nine o'clock. Time to brush your teeth and go to bed.",'아홉 시야. 이 닦고 잘 시간이야.'],["It's getting late. Go brush your teeth and get ready for bed, okay?",'늦었다. 이 닦고 잘 준비 하렴, 알았지?']),choices:[
+ nodes:()=>({start:{...SAY(["It's late. Time for bed!",'늦었다. 잘 시간이야!'],["It's getting late. Time to brush your teeth and go to bed.",'시간이 늦었네. 이 닦고 잘 시간이야.'],["It's getting late. Go brush your teeth and get ready for bed, okay?",'늦었다. 이 닦고 잘 준비 하렴, 알았지?']),choices:[
   OK(...V(['Okay. Good night!','네. 안녕히 주무세요!'],['Okay. Good night!','네. 안녕히 주무세요!'],['Okay. Good night, sleep tight!','네. 안녕히 주무세요, 푹 주무세요!']),{reply:'Good night. Sweet dreams!',replyKo:'잘 자. 좋은 꿈 꿔!'}),
   OK(...V(['Five more minutes?','5분만 더요?'],['Five more minutes, please?','5분만 더요, 네?'],['Can I stay up a little longer?','조금만 더 있다 자도 돼요?']),{reply:V('Okay, five more minutes.','Okay, five more minutes. Ha ha.','Just ten more minutes, okay?'),replyKo:V('알았어, 5분만 더.','알았어, 5분만 더. 하하.','딱 10분만이야, 알았지?')}),
   NO('Good morning!','좋은 아침!',"Ha ha, it's night time!",'하하, 지금은 밤이야!')]}}),
  after:()=>Q({ev:'bedtime',type:'bed',keep:1,ko:'침실 침대에서 잠자기',en:'Go to bed'})},
+{id:'simon',lvl:1,per:['morning','afternoon','evening'],who:m=>isYoung(m)||m.pers==='playful',pref:{playful:2},op:["Let's play a game!",'게임 하자!'],aff:8,log:'{n}와 사이먼 가라사대 놀이를 했어요',
+ nodes:n=>({start:{...SAY(["Let's play Simon Says! Listen and do it!",'사이먼 가라사대 하자! 잘 듣고 그대로 해!'],["Let's play Simon Says! Listen carefully and do what I say.",'사이먼 가라사대 하자! 잘 듣고 내가 말하는 대로 해 봐.'],["Want to play Simon Says? Listen closely and do exactly what I say!",'사이먼 가라사대 할래? 잘 듣고 내가 말하는 대로 똑같이 해!']),choices:[
+  OK(...V(['Okay!','좋아{|요}!'],["Okay! I'm ready.",'{좋아! 준비됐어|좋아요! 준비됐어요}.'],['Bring it on!','{덤벼 봐|덤벼 보세요}!']),{fx:()=>startSimon(n)}),OK(...V(['Not now.','{지금은 말고|지금은 말고요}.'],['Maybe later.','나중에{|요}.'],['Can we play later?','{이따 해도 돼|이따 해도 돼요}?']))]}}),
+ done:()=>({start:{...SAY(['You did it! Great job!','다 했다! 잘했어!'],["You did it! You're a great listener!",'다 해냈네! 너 정말 잘 듣는다!'],["Wow, you nailed every one! You're a great listener.",'와, 하나도 안 틀렸어! 진짜 잘 듣는다.']),choices:[OK(...V(['That was fun!','재밌었어{|요}!'],["That was fun! Let's play again!",'{재밌었어! 또 하자|재밌었어요! 또 해요}!'],['That was awesome! One more round later?','{완전 재밌었어! 이따 한 판 더?|완전 재밌었어요! 이따 한 판 더 해요?}']))]}})},
+{id:'hide',lvl:1,per:['morning','afternoon','evening'],who:m=>m.age==='kid'||m.pers==='playful',op:["Let's play hide-and-seek!",'숨바꼭질 하자!'],aff:8,log:'{n}와 숨바꼭질을 했어요',
+ nodes:n=>({start:{...SAY(["Hide-and-seek! I'll hide. Count to ten!",'숨바꼭질! 내가 숨을게. 열까지 세!'],["Let's play hide-and-seek! I'll hide. Close your eyes and count to ten!",'숨바꼭질 하자! 내가 숨을게. 눈 감고 열까지 세!'],["Let's play hide-and-seek! I'm hiding first. Cover your eyes and count to ten, no peeking!",'숨바꼭질 하자! 내가 먼저 숨을게. 눈 가리고 열까지 세, 훔쳐보기 없기!']),choices:[
+  OK(...V(['One, two, three... ten!','하나, 둘, 셋… 열!'],['One, two, three... ten! Here I come!','하나, 둘, 셋… 열! 찾으러 간다!'],['...eight, nine, ten! Ready or not, here I come!','…여덟, 아홉, 열! 숨었든 안 숨었든 찾으러 간다!']),{fx:()=>startSeek(n)}),NO('Good night!','잘 자!',"No, no! Count to ten first!",'아니, 아니! 먼저 열까지 세야지!')]}}),
+ done:()=>({start:{...SAY(['Oh no! You found me!','아, 들켰다!'],['Oh no, you found me! You are so good at this!','아, 들켰다! 너 진짜 잘 찾는다!'],["Aw, you found me already? I thought that was the perfect hiding spot!",'에이, 벌써 찾았어? 완벽한 숨을 곳인 줄 알았는데!']),choices:[OK('Found you!','찾았다!'),OK(...V(["Let's play again!",'또 {하자|해요}!'],["Let's play again!",'또 {하자|해요}!'],['Nice try! Your turn to seek next time.','{아깝다! 다음엔 네가 술래야|아깝다! 다음엔 술래 하세요}.']))]}})},
 {id:'cantsleep',lvl:1,per:['latenight'],who:m=>isYoung(m),op:["I can't sleep...",'잠이 안 와…'],aff:8,log:'잠 못 드는 {n}에게 따뜻한 우유를 가져다줬어요',
  nodes:n=>({start:{...SAY(["I can't sleep.",'잠이 안 와.'],["I can't sleep. Can you stay with me for a minute?",'잠이 안 와. 잠깐만 같이 있어 줄래?'],["I just can't fall asleep. Could you keep me company for a bit?",'도저히 잠이 안 와. 잠깐만 같이 있어 줄 수 있어?']),choices:[
   OK(...V(['Warm milk?','따뜻한 우유 줄까?'],['Do you want some warm milk?','따뜻한 우유 줄까?'],['How about a glass of warm milk? It might help.','따뜻한 우유 한 잔 어때? 도움이 될지도 몰라.']),{reply:V('Yes, please.','Yes, please. Thank you.','That sounds nice. Thanks.'),replyKo:V('응, 줘.','응, 줘. 고마워.','좋아. 고마워.'),fx:()=>{placeItem('milk',HOME.milk);Q({ev:'cantsleep',type:'fetch',item:'milk',npc:n.m.id,ko:`${koName(n.m)}에게 따뜻한 우유 가져다주기`,en:'Bring some warm milk'})}}),
@@ -603,8 +661,8 @@ const EVENTS=[
  done:()=>({start:{...SAY(['Warm milk... Good night!','따뜻한 우유… 잘 자!'],['Mmm, warm milk. I feel sleepy now. Good night!','음, 따뜻한 우유. 이제 졸려. 잘 자!'],["Mmm, that's really nice. I think I can sleep now. Good night!",'음, 정말 좋다. 이제 잘 수 있을 것 같아. 잘 자!']),choices:[OK('Sweet dreams!','좋은 꿈 꿔!'),OK(...V(['Good night!','잘 자!'],['Good night!','잘 자!'],['Sleep tight!','푹 자!']))]}})},
 {id:'snack',lvl:1,per:['latenight'],instant:1,who:()=>true,pref:{playful:3},op:['Shh!','쉿!'],aff:5,log:'{n}와 한밤의 간식 비밀을 나눴어요',
  nodes:()=>({start:{...SAY(["Shh! Midnight snack time. It's a secret!",'쉿! 한밤의 간식 시간. 비밀이야!'],["Shh! I'm getting a midnight snack. Don't tell anyone!",'쉿! 야식 먹는 중이야. 아무한테도 말하지 마!'],["Shh! I'm sneaking a midnight snack. You didn't see anything, okay?",'쉿! 몰래 야식 먹는 중이야. 아무것도 못 본 거다, 알았지?']),choices:[
-  OK(...V(['Can I have some?','나도 먹어도 돼?'],['Can I have some, too?','나도 좀 먹어도 돼?'],['Only if you share!','나눠 주면 비밀 지킬게!']),{reply:'Ha ha, okay. Just one cookie!',replyKo:'하하, 알았어. 쿠키 딱 하나만!'}),
-  OK(...V(['Okay! Secret!','알았어! 비밀!'],['Your secret is safe with me.','비밀 지켜 줄게.'],["Don't worry, my lips are sealed.",'걱정 마, 입 꾹 다물게.']),{reply:"Thanks! You're the best.",replyKo:'고마워! 네가 최고야.'}),
+  OK(...V(['Can I have some?','{나도 먹어도 돼|저도 먹어도 돼요}?'],['Can I have some, too?','{나도 좀 먹어도 돼|저도 좀 먹어도 돼요}?'],['Only if you share!','{나눠 주면 비밀 지킬게|나눠 주시면 비밀 지킬게요}!']),{reply:'Ha ha, okay. Just one cookie!',replyKo:'하하, 알았어. 쿠키 딱 하나만!'}),
+  OK(...V(['Okay! Secret!','{알았어! 비밀!|알았어요! 비밀이에요!}'],['Your secret is safe with me.','{비밀 지켜 줄게|비밀 지켜 드릴게요}.'],["Don't worry, my lips are sealed.",'{걱정 마, 입 꾹 다물게|걱정 마세요, 입 꾹 다물게요}.']),{reply:"Thanks! You're the best.",replyKo:'고마워! 네가 최고야.'}),
   NO('Good morning!','좋은 아침!',"Shh! It's the middle of the night!",'쉿! 지금 한밤중이야!')]}})},
 {id:'bday',lvl:1,per:['morning','afternoon'],special:1,who:()=>true,pref:{adult:2},op:['Psst! Come here!','쉿! 이리 와 봐!'],aff:7,log:'{n}의 생일을 축하했어요',after:n=>{mem('bday',n.m.id);cake.visible=true},
  nodes:()=>{const b=S.fam.find(m=>m.bday===S.day);return{start:{say:`Psst, ${pn()}! Today is ${b.name}'s birthday. It's a secret!`,ko:`쉿, ${pn()}! 오늘 ${koName(b)} 생일이야. 비밀이야!`,choices:[
@@ -617,40 +675,41 @@ const EVENTS=[
 const EV=Object.fromEntries(EVENTS.map(e=>[e.id,e]));
 function vocabNodes(n){const room=roomAt(n.x,n.z);let pool=things.filter(t=>t.room===room&&t.kind!=='door');if(!pool.length)pool=things;const t=pick(pool);
  const others=shuffle([...new Set(things.filter(o=>o.en!==t.en).map(o=>o.en))]).slice(0,2);const koOf=e=>(things.find(o=>o.en===e)||{}).ko||'';
- return{start:{say:`Hey, ${pn()}! What is this called in English?`,ko:`${pn()}, 이건 영어로 뭐라고 해?`,note:`(${josa(t.ko,'을','를')} 가리키고 있어요)`,choices:[
-  OK(`It's ${art(t.en)}.`,`${t.ko}야.`,{reply:`${art(t.en).replace(/^a/,'A')}! Cool. Now I know!`,replyKo:`${t.ko}! 멋지다. 이제 알겠어!`,fx:()=>learn(t.en,t.ko,1)}),
-  ...others.map(o=>NO(`It's ${art(o)}.`,`${koOf(o)}야.`,'Hmm, no. Look again!','음, 아니야. 다시 봐 봐!'))]}}}
+ return{start:{keepEn:1,say:`Hey, ${pn()}! What is this called in English?`,ko:`${pn()}, 이건 영어로 뭐라고 해?`,note:`(${josa(t.ko,'을','를')} 가리키고 있어요)`,choices:[
+  OK(`It's ${art(t.en)}.`,josa(t.ko,'{이야|이에요}','{야|예요}')+'.',{reply:`${art(t.en).replace(/^a/,'A')}! Cool. Now I know!`,replyKo:`${t.ko}! 멋지다. 이제 알겠어!`,fx:()=>learn(t.en,t.ko,1)}),
+  ...others.map(o=>NO(`It's ${art(o)}.`,josa(koOf(o),'{이야|이에요}','{야|예요}')+'.','Hmm, no. Look again!','음, 아니야. 다시 봐 봐!'))]}}}
 
 /* ---------- memory lines & small talk ---------- */
 const MEMLINE={
- food:(x)=>({say:`You really liked the ${x.d} yesterday!`,ko:`어제 ${x.d==='pancakes'?'팬케이크':'토스트'} 정말 잘 먹더라!`,choices:[OK('Yes! It was so good.','네! 정말 맛있었어요.'),OK('Can I have it again?','또 먹어도 돼요?')]}),
- teddy:()=>({say:'I keep my teddy bear on my bed now. Thanks again!',ko:'이제 곰 인형은 침대 위에 둬. 다시 한번 고마워!',choices:[OK('Good idea!','좋은 생각이야!')]}),
- played:()=>({say:'Can we play catch again today?',ko:'오늘도 공 던지기 할 수 있어?',choices:[OK('Sure!','좋아!'),OK('Maybe later.','나중에.')]}),
- sad:()=>({say:'Thanks for listening yesterday. I feel much better now.',ko:'어제 얘기 들어 줘서 고마워. 이제 훨씬 괜찮아.',choices:[OK("I'm glad to hear that.",'다행이다.'),NO("You're sad.",'너 슬프구나.',"Not anymore! I'm okay now.",'이제 아니야! 괜찮아.')]}),
- dinner:(x)=>({say:`The ${x.d} last night was so good, wasn't it?`,ko:'어젯밤 저녁 정말 맛있었지?',choices:[OK('Yes, it was delicious!','네, 정말 맛있었어요!')]}),
- bday:()=>({say:'I put your birthday card on my desk. I love it!',ko:'네가 준 생일 카드 책상 위에 뒀어. 너무 좋아!',choices:[OK("I'm so happy you like it!",'마음에 든다니 기뻐요!')]}),
- cookies:()=>({say:'Did you try the cookies? They are chocolate chip!',ko:'쿠키 먹어 봤어? 초코칩 쿠키야!',choices:[OK('Yes! They were yummy.','네! 맛있었어요.'),OK("Not yet. I'll try one!",'아직이요. 하나 먹어 볼게요!')]}),
- friend:(x)=>({say:`Your friend ${x.d} was really nice!`,ko:`네 친구 ${x.d} 정말 착하더라!`,choices:[OK("Thanks! We're best friends.",'고마워요! 우리 제일 친한 친구예요.')]}),
- away:()=>({say:'Where have you been? We missed you!',ko:'어디 갔었어? 다들 보고 싶었잖아!',choices:[OK('Sorry! I missed you, too.','미안! 나도 보고 싶었어.'),OK("I was busy, but I'm back now!",'바빴는데, 이제 왔어!')]}),
+ food:(x)=>({say:`You really liked the ${x.d} yesterday!`,ko:`어제 ${x.d==='pancakes'?'팬케이크':'토스트'} 정말 잘 먹더라!`,choices:[OK('Yes! It was so good.','{응! 정말 맛있었어|네! 정말 맛있었어요}.'),OK('Can I have it again?','또 먹어도 {돼|돼요}?')]}),
+ teddy:()=>({say:'I keep my teddy bear on my bed now. Thanks again!',ko:'이제 곰 인형은 침대 위에 둬. 다시 한번 고마워!',choices:[OK('Good idea!','좋은 생각이{야|에요}!')]}),
+ played:()=>({say:'Can we play catch again today?',ko:'오늘도 공 던지기 할 수 있어?',choices:[OK('Sure!','좋아{|요}!'),OK('Maybe later.','나중에{|요}.')]}),
+ sad:()=>({say:'Thanks for listening yesterday. I feel much better now.',ko:'어제 얘기 들어 줘서 고마워. 이제 훨씬 괜찮아.',choices:[OK("I'm glad to hear that.",'{다행이다|다행이에요}.'),NO("You're sad.",'{너 슬프구나|슬프시구나}.',"Not anymore! I'm okay now.",'이제 아니야! 괜찮아.')]}),
+ dinner:(x)=>({say:`The ${x.d} last night was so good, wasn't it?`,ko:'어젯밤 저녁 정말 맛있었지?',choices:[OK('Yes, it was delicious!','{응, 정말 맛있었어|네, 정말 맛있었어요}!')]}),
+ bday:()=>({say:'I put your birthday card on my desk. I love it!',ko:'네가 준 생일 카드 책상 위에 뒀어. 너무 좋아!',choices:[OK("I'm so happy you like it!",'마음에 든다니 {기뻐|기뻐요}!')]}),
+ cookies:()=>({say:'Did you try the cookies? They are chocolate chip!',ko:'쿠키 먹어 봤어? 초코칩 쿠키야!',choices:[OK('Yes! They were yummy.','{응! 맛있었어|네! 맛있었어요}.'),OK("Not yet. I'll try one!",'{아직. 하나 먹어 볼게|아직이요. 하나 먹어 볼게요}!')]}),
+ friend:(x)=>({say:`Your friend ${x.d} was really nice!`,ko:`네 친구 ${x.d} 정말 착하더라!`,choices:[OK("Thanks! We're best friends.",'고마워{|요}! 우리 제일 친한 친구{야|예요}.')]}),
+ away:()=>({say:'Where have you been? We missed you!',ko:'어디 갔었어? 다들 보고 싶었잖아!',choices:[OK('Sorry! I missed you, too.','{미안! 나도 보고 싶었어|죄송해요! 저도 보고 싶었어요}.'),OK("I was busy, but I'm back now!",'바빴는데, 이제 {왔어|왔어요}!')]}),
  story:()=>({say:'Do you want to hear another story about Lucky someday?',ko:'언젠가 럭키 이야기 또 들어 볼래?',choices:[OK('Yes, please!','네, 좋아요!')]})};
 const TALK={
- morning:[()=>({...SAY(['Did you sleep well?','잘 잤어?'],['Did you sleep well?','잘 잤어?'],['How did you sleep last night?','어젯밤에 잘 잤어?']),choices:[OK(...V(['Yes!','네!'],['Yes, I slept well.','네, 잘 잤어요.'],['Like a baby!','푹 잤어요!'])),OK(...V(["I'm tired.",'피곤해요.'],["I'm a little tired.",'조금 피곤해요.'],['Not great. I had a weird dream.','별로요. 이상한 꿈을 꿨어요.']),{reply:V("Oh no. Eat a good breakfast!","Oh no. Let's have a good breakfast, then!","Oh no! Tell me all about it at breakfast."),replyKo:V('저런. 아침 잘 먹어!','저런. 그럼 아침을 든든히 먹자!','저런! 아침 먹으면서 얘기해 줘.')}),NO('Good night!','잘 자요!',"Ha ha, it's morning! We say \"Good morning.\"",'하하, 지금은 아침이야! "Good morning"이라고 하지.')]}),
-  ()=>({...SAY(['What will you do today?','오늘 뭐 할 거야?'],['What are you going to do today?','오늘 뭐 할 거야?'],['Got any plans for today?','오늘 무슨 계획 있어?']),choices:[OK(...V(['I will play.','놀 거예요.'],["I'm going to play with my family.",'가족이랑 놀 거예요.'],["I'm thinking of hanging out with my family.",'가족이랑 시간을 보낼까 해요.'])),OK(...V(['I will read.','책 읽을 거예요.'],["I'm going to read a book.",'책 읽을 거예요.'],["I'd like to finish the book I'm reading.",'읽고 있는 책을 다 읽고 싶어요.'])),NO('I did it yesterday.','어제 했어요.','Not yesterday. What about today?','어제 말고, 오늘은?')]})],
- afternoon:[()=>({...SAY(['How are you?','잘 지내?'],["How's it going?",'어떻게 지내?'],["How's your day going so far?",'오늘 하루 지금까지 어때?']),choices:[OK(...V(["I'm good!",'좋아!'],['Pretty good, thanks!','잘 지내, 고마워!'],["Pretty good! I've been busy helping out.",'좋아! 이것저것 돕느라 바빴어.'])),OK(...V(["I'm fine. And you?",'좋아. 너는?'],["I'm fine. And you?",'좋아. 너는?'],['Not bad. How about you?','나쁘지 않아. 너는 어때?']),{reply:"I'm good. Thanks for asking!",replyKo:'나도 좋아. 물어봐 줘서 고마워!'}),NO("It's three.",'3이야.','Hmm? I asked how you are.','응? 기분이 어떤지 물어본 거야.')]}),
-  ()=>({...SAY(['Are you hungry?','배고파?'],['Are you hungry?','배고프니?'],['Are you getting hungry? Want a snack?','배 슬슬 고프지? 간식 먹을래?']),choices:[OK(...V(['Yes!','응!'],["Yes, I'm hungry.",'응, 배고파.'],["Yeah, I could eat something.",'응, 뭐 좀 먹을 수 있을 것 같아.']),{reply:"There are apples in the kitchen.",replyKo:'주방에 사과 있어.'}),OK(...V(['No.','아니.'],["No, I'm full.",'아니, 배불러.'],["I'm good for now, thanks.",'지금은 괜찮아, 고마워.'])),NO("Yes, I'm a dog.",'응, 나는 강아지야.','Ha ha! You are so funny.','하하! 너 진짜 웃기다.')]})],
- evening:[()=>({...SAY(['Was today fun?','오늘 재밌었어?'],['How was your day?','오늘 하루 어땠어?'],['So, what was the best part of your day?','그래서, 오늘 제일 좋았던 일은 뭐야?']),choices:[OK(...V(['Yes, it was fun!','응, 재밌었어!'],['It was great!','정말 좋았어!'],['Playing with my family was the best.','가족이랑 논 게 제일 좋았어.'])),OK(...V(['It was okay.','그냥 그랬어.'],['It was okay.','그냥 괜찮았어.'],['Probably dinner, ha ha!','아마 저녁 먹은 거? 하하!'])),NO('Tomorrow.','내일.','Not tomorrow. Today! Was it a good day?','내일 말고 오늘! 좋은 하루였어?')]}),
-  ()=>({...SAY(['What did you do today?','오늘 뭐 했어?'],['What did you do today?','오늘 뭐 했어?'],['What have you been up to today?','오늘 뭐 하고 지냈어?']),choices:[OK(...V(['I helped.','도와줬어.'],['I helped my family.','가족을 도왔어.'],['I helped out around the house.','집안일을 이것저것 도왔어.'])),OK(...V(['I played.','놀았어.'],['I played a lot.','많이 놀았어.'],['I played a lot and had a great time.','많이 놀고 재밌게 보냈어.'])),NO("I'll go tomorrow.",'내일 갈 거야.','Hmm, I mean today. What did you do?','음, 오늘 말이야. 뭐 했어?')]})],
- night:[()=>({...SAY(['Are you sleepy?','졸려?'],['It is getting late. Are you sleepy?','벌써 늦었네. 졸려?'],["It's getting pretty late. Are you getting sleepy?",'꽤 늦었네. 슬슬 졸려?']),choices:[OK(...V(['Yes.','응.'],['Yes, a little.','응, 조금.'],["Yeah, I can barely keep my eyes open.",'응, 눈이 감기려고 해.'])),OK(...V(['No.','아니.'],['No, not yet.','아니, 아직.'],["Not yet. I'm still wide awake.",'아직. 아직 말똥말똥해.'])),NO('Good morning!','좋은 아침!',"Ha ha, it's night time!",'하하, 지금은 밤이야!')]})]};
-const TALK2=[()=>({say:"What's your favorite food?",ko:'제일 좋아하는 음식이 뭐야?',choices:[OK('I love pizza!','피자를 정말 좋아해!'),OK('My favorite food is curry.','제일 좋아하는 음식은 카레야.'),NO('I love blue.','파랑을 좋아해.',"Blue is a color! I mean food.",'파랑은 색깔이잖아! 음식 말이야.')]}),
- ()=>({say:'If you could go anywhere, where would you go?',ko:'어디든 갈 수 있다면 어디에 가고 싶어?',choices:[OK("I'd like to go to the beach.",'바닷가에 가고 싶어.'),OK("I'd love to visit Paris.",'파리에 가 보고 싶어.'),NO('I went yesterday.','어제 갔어.','Hmm, I mean, where would you like to go?','음, 어디에 가 보고 싶냐는 거야.')]})];
+ morning:[()=>({...SAY(['Did you sleep well?','잘 잤어?'],['Did you sleep well?','잘 잤어?'],['How did you sleep last night?','어젯밤에 잘 잤어?']),choices:[OK(...V(['Yes!','{응|네}!'],['Yes, I slept well.','{응, 잘 잤어|네, 잘 잤어요}.'],['Like a baby!','푹 잤어{|요}!'])),OK(...V(["I'm tired.",'피곤해{|요}.'],["I'm a little tired.",'조금 피곤해{|요}.'],['Not great. I had a weird dream.','{별로. 이상한 꿈 꿨어|별로요. 이상한 꿈을 꿨어요}.']),{reply:V("Oh no. Eat a good breakfast!","Oh no. Let's have a good breakfast, then!","Oh no! Tell me all about it at breakfast."),replyKo:V('저런. 아침 잘 먹어!','저런. 그럼 아침을 든든히 먹자!','저런! 아침 먹으면서 얘기해 줘.')}),NO('Good night!','잘 {자|자요}!',"Ha ha, it's morning! We say \"Good morning.\"",'하하, 지금은 아침이야! "Good morning"이라고 하지.')]}),
+  ()=>({...SAY(['What will you do today?','오늘 뭐 할 거야?'],['What are you going to do today?','오늘 뭐 할 거야?'],['Got any plans for today?','오늘 무슨 계획 있어?']),choices:[OK(...V(["I'm going to play.",'놀 거{야|예요}.'],["I'm going to play with my family.",'가족이랑 놀 거{야|예요}.'],["I'm thinking of hanging out with my family.",'가족이랑 시간을 보낼까 {해|해요}.'])),OK(...V(["I'm going to read.",'책 읽을 거{야|예요}.'],["I'm going to read a book.",'책 읽을 거{야|예요}.'],["I'd like to finish the book I'm reading.",'읽고 있는 책을 다 읽고 싶어{|요}.'])),NO('I did it yesterday.','어제 했어{|요}.','Not yesterday. What about today?','어제 말고, 오늘은?')]})],
+ afternoon:[()=>({...SAY(['Are you having fun today?','오늘 재밌게 보내고 있어?'],["How's your day going?",'오늘 하루 어때?'],["How's your day going so far?",'오늘 하루 지금까지 어때?']),choices:[OK(...V(['Yes, I am!','{응, 재밌어|네, 재밌어요}!'],["It's going well, thanks!",'{잘 보내고 있어, 고마워|잘 보내고 있어요, 고마워요}!'],["Pretty good! I've been busy helping out.",'{좋아! 이것저것 돕느라 바빴어|좋아요! 이것저것 돕느라 바빴어요}.'])),OK(...V(['Yes! And you?','{응! 너는?|네! 엄마 아빠는요?}'],['Pretty good! How about you?','{꽤 좋아! 너는?|꽤 좋아요! 어떠세요?}'],['Not bad. How about you?','{나쁘지 않아. 너는 어때?|나쁘지 않아요. 어떠세요?}']),{reply:"I'm having a good day, too. Thanks for asking!",replyKo:'나도 좋은 하루 보내고 있어. 물어봐 줘서 고마워!'}),NO("It's three.",'3{이야|이에요}.','Hmm? I asked about your day.','응? 오늘 하루가 어떤지 물어본 거야.')]}),
+  ()=>({...SAY(['Are you hungry?','배고파?'],['Are you hungry?','배고프니?'],['Are you getting hungry? Want a snack?','배 슬슬 고프지? 간식 먹을래?']),choices:[OK(...V(['Yes!','{응|네}!'],["Yes, I'm hungry.",'{응, 배고파|네, 배고파요}.'],["Yeah, I could eat something.",'{응, 뭐 좀 먹고 싶어|네, 뭐 좀 먹고 싶어요}.']),{reply:"There are apples in the kitchen.",replyKo:'주방에 사과 있어.'}),OK(...V(['No.','{아니|아니요}.'],["No, I'm full.",'{아니, 배불러|아니요, 배불러요}.'],["I'm good for now, thanks.",'{지금은 괜찮아, 고마워|지금은 괜찮아요, 고마워요}.'])),NO("Yes, I'm a dog.",'{응, 나는 강아지야|네, 저는 강아지예요}.','Ha ha! You are so funny.','하하! 너 진짜 웃기다.')]})],
+ evening:[()=>({...SAY(['Was today fun?','오늘 재밌었어?'],['How was your day?','오늘 하루 어땠어?'],['So, what was the best part of your day?','그래서, 오늘 제일 좋았던 일은 뭐야?']),choices:[OK(...V(['Yes, it was fun!','{응, 재밌었어|네, 재밌었어요}!'],['It was great!','정말 좋았어{|요}!'],['Playing with my family was the best.','가족이랑 논 게 제일 좋았어{|요}.'])),OK(...V(['It was okay.','그냥 그랬어{|요}.'],['It was okay.','그냥 괜찮았어{|요}.'],['Probably dinner, ha ha!','아마 저녁 먹은 {거|거요}? 하하!'])),NO('Tomorrow.','내일{|요}.','Not tomorrow. Today! Was it a good day?','내일 말고 오늘! 좋은 하루였어?')]}),
+  ()=>({...SAY(['What did you do today?','오늘 뭐 했어?'],['What did you do today?','오늘 뭐 했어?'],['What have you been up to today?','오늘 뭐 하고 지냈어?']),choices:[OK(...V(['I helped my family.','가족을 {도왔어|도왔어요}.'],['I helped my family.','가족을 {도왔어|도왔어요}.'],['I helped out around the house.','집안일을 이것저것 {도왔어|도왔어요}.'])),OK(...V(['I played.','놀았어{|요}.'],['I played a lot.','많이 놀았어{|요}.'],['I played a lot and had a great time.','많이 놀고 재밌게 보냈어{|요}.'])),NO("I'll go tomorrow.",'내일 갈 거{야|예요}.','Hmm, I mean today. What did you do?','음, 오늘 말이야. 뭐 했어?')]})],
+ night:[()=>({...SAY(['Are you sleepy?','졸려?'],['It is getting late. Are you sleepy?','벌써 늦었네. 졸려?'],["It's getting pretty late. Are you getting sleepy?",'꽤 늦었네. 슬슬 졸려?']),choices:[OK(...V(['Yes.','{응|네}.'],['Yes, a little.','{응, 조금|네, 조금요}.'],["Yeah, I can barely keep my eyes open.",'{응, 눈이 감기려고 해|네, 눈이 감기려고 해요}.'])),OK(...V(['No.','{아니|아니요}.'],['No, not yet.','{아니, 아직|아니요, 아직요}.'],["Not yet. I'm still wide awake.",'{아직. 아직 말똥말똥해|아직요. 아직 말똥말똥해요}.'])),NO('Good morning!','좋은 아침!',"Ha ha, it's night time!",'하하, 지금은 밤이야!')]})]};
+const TALK2=[()=>({say:"What's your favorite food?",ko:'제일 좋아하는 음식이 뭐야?',choices:[OK('I love pizza!','피자를 정말 좋아{해|해요}!'),OK('My favorite food is curry.','제일 좋아하는 음식은 카레{야|예요}.'),NO('I love blue.','파랑을 좋아{해|해요}.',"Blue is a color! I mean food.",'파랑은 색깔이잖아! 음식 말이야.')]}),
+ ()=>({say:'If you could go anywhere, where would you go?',ko:'어디든 갈 수 있다면 어디에 가고 싶어?',choices:[OK("I'd like to go to the beach.",'바닷가에 가고 싶어{|요}.'),OK("I'd love to visit Paris.",'파리에 가 보고 싶어{|요}.'),NO('I went yesterday.','어제 갔어{|요}.','Hmm, I mean, where would you like to go?','음, 어디에 가 보고 싶냐는 거야.')]})];
 const PREFIX={kind:m=>m.aff>=60?["Hi, sweetie! I'm so happy to see you.",'안녕, 우리 아기! 보니까 너무 좋다.']:['Hi, sweetie.','안녕, 얘야.'],
  playful:()=>['Boo! Ha ha, did I scare you?','왁! 하하, 놀랐지?'],shy:m=>m.aff<30?['Oh... hi.','아… 안녕.']:[`Hi, ${pn()}. I'm glad you're here.`,`안녕, ${pn()}. 네가 와서 좋아.`],
  curious:()=>['Hey! Guess what? I learned something new today.','있잖아! 오늘 새로운 걸 배웠어.'],cheerful:()=>[`Hiii, ${pn()}!`,`안녕~ ${pn()}!`]};
-const GREET={kind:()=>[`Hi, ${pn()}! Did you eat well?`,`${pn()}, 밥은 잘 먹었니?`],playful:()=>pick([['Boo! Ha ha, gotcha!','왁! 하하, 놀랐지!'],["Tag! You're it!",'잡았다! 네가 술래야!']]),shy:()=>['Oh... hi.','아… 안녕.'],curious:()=>[`${pn()}, what are you doing?`,`${pn()}, 뭐 해?`],cheerful:()=>pick([[`Hiii, ${pn()}! La la la~`,`안녕~ ${pn()}! 랄랄라~`],['What a nice day!','정말 좋은 하루야!']])};
+const GREET={kind:()=>pick([["Don't forget to drink some water, okay?",'물 마시는 거 잊지 마, 알았지?'],['You look happy today!','오늘 기분 좋아 보이네!']]),playful:()=>pick([['Boo! Ha ha, gotcha!','왁! 하하, 놀랐지!'],["Tag! You're it!",'잡았다! 네가 술래야!']]),shy:()=>["...Oh, it's you.",'…아, 너구나.'],curious:()=>[`${pn()}, what are you doing?`,`${pn()}, 뭐 해?`],cheerful:()=>pick([['La la la~','랄랄라~'],[`${pn()}, guess what? I'm in a great mood!`,`${pn()}, 있잖아, 나 지금 기분 최고야!`]])};
 function smalltalk(n){const m=n.m,per=period();
- if(S.pl.bday===S.day&&S.done['pb'+m.id]!==S.day){S.done['pb'+m.id]=S.day;return openDlg(n,{start:{say:`Happy birthday, ${pn()}! I love you so much.`,ko:`생일 축하해, ${pn()}! 정말 사랑해.`,choices:[OK('Thank you so much!','정말 고마워요!'),NO('Happy birthday to you, too!','당신도 생일 축하해요!',"Ha ha, it's not my birthday. It's yours!",'하하, 내 생일이 아니라 네 생일이야!')]}},()=>addAff(m,3))}
+ if(S.pl.bday===S.day&&S.done['pb'+m.id]!==S.day){S.done['pb'+m.id]=S.day;return openDlg(n,{start:{say:`Happy birthday, ${pn()}! I love you so much.`,ko:`생일 축하해, ${pn()}! 정말 사랑해.`,choices:[OK('Thank you so much!','정말 고마워{|요}!'),NO('Happy birthday to you, too!','{너도 생일 축하해|생일 축하드려요}!',"Ha ha, it's not my birthday. It's yours!",'하하, 내 생일이 아니라 네 생일이야!')]}},()=>addAff(m,3))}
  const mm=S.mem.find(x=>(x.w===m.id||x.w==='*')&&!x.u&&x.day<S.day&&MEMLINE[x.k]);
  if(mm){mm.u=1;return openDlg(n,{start:MEMLINE[mm.k](mm)},()=>{addAff(m,3);gainXP(3)})}
+ return talkMenu(n);
  const pool=(TALK[per]||TALK.night).slice();if(S.pl.level>=2&&per!=='night'&&per!=='latenight')pool.push(...TALK2);
  const nd=pick(pool)();const p=PREFIX[m.pers](m);if(Math.random()<.7||m.pers==='shy'){nd.say=p[0]+' '+nd.say;nd.ko=p[1]+' '+nd.ko}
  openDlg(n,{start:nd},()=>{const key=per+S.day;if(S.talked[m.id]!==key){S.talked[m.id]=key;addAff(m,2)}})}
@@ -686,6 +745,69 @@ function goOut(n,mins,line){n.out={back:S.time+mins,line,gone:false};n.want=null
 function startDinner(){S.dinner={until:S.time+dur(75)};plates.visible=true;npcs.forEach(n=>{if(!n.out&&!n.hidden){n.until=0;n.want=null;chooseActivity(n)}});showToast("Dinner time!",'가족들이 식탁에 모여요',true)}
 function endDinner(){S.dinner=null;plates.visible=false;npcs.forEach(n=>n.until=0)}
 
+/* ---------- play: Simon Says, hide-and-seek, player-first talk ---------- */
+const ROOMTO={bedroom:'침실로',bathroom:'욕실로',kitchen:'주방으로',living:'거실로',entrance:'현관으로'};
+function makeCmd(kind){
+ if(kind==='room'){const r=pick(Object.keys(ROOMS).filter(k=>k!==roomAt(me.x,me.z))),nm=r==='entrance'?'the front door':'the '+ROOMS[r].en.toLowerCase();return{en:V(`Go to ${nm}!`,`Run to ${nm}!`,`Hurry over to ${nm}!`),ko:`${ROOMTO[r]} 가!`,done:()=>roomAt(me.x,me.z)===r}}
+ if(kind==='jump')return{en:V('Jump!','Jump up high!','Show me your best jump!'),ko:'점프해! (Space)',done:()=>clock-(me.jumped||0)<.5};
+ if(kind==='sofa')return{en:V('Sit on the sofa!','Go sit on the sofa!','Go hop up on the sofa!'),ko:'소파 위에 올라가! (점프해서 올라가요)',done:()=>me.y>.35&&Math.abs(me.x+4.5)<2.1&&Math.abs(me.z-5.7)<.8};
+ if(kind==='tv'){tvOn=false;return{en:V('Turn on the TV!','Turn on the TV, please!','Could you switch on the TV?'),ko:'TV를 켜!',done:()=>tvOn}}
+ if(kind==='door'){setDoor(false);return{en:V('Open the door!','Open the front door!','Go open the front door for me!'),ko:'현관문을 열어!',done:()=>door.open}}
+ const ids=['ball','book','teddy','apple'].filter(i=>!items[i].gone&&!items[i].carried),id=pick(ids.length?ids:['ball']);if(items[id].gone)placeItem(id,HOME[id]);const it=ITEMS[id];
+ return{en:V(`Get the ${it.en}!`,`Pick up the ${it.en}!`,`Go grab the ${it.en}!`),ko:`${josa(it.ko,'을','를')} 집어!`,done:()=>me.carry===id}}
+function startSimon(n){Q({ev:'simon',type:'simon',npc:n.m.id,kinds:shuffle(['room','jump','sofa','tv','door','pick','room']).filter((k,i,a)=>a.indexOf(k)===i).slice(0,3),i:0,ko:'',en:''});setTimeout(simonShow,700)}
+function simonShow(){const q=S.quest;if(!q||q.type!=='simon')return;const c=makeCmd(q.kinds[q.i]);q.cmd=c;q.say=c.en;q.ko=`잘 듣고 따라 하기 (${q.i+1}/${q.kinds.length})${hintDefault()?' · '+c.ko:''}`;q.en=`"${c.en}" · 누르면 다시 들어요`;q.wait=clock+.6;renderGoal();const n=npcById(q.npc);if(n)say(n,c.en,c.ko,5);speak(c.en,n,true,true)}
+function updateSimon(){const q=S.quest;if(!q||q.type!=='simon'||!q.cmd||clock<q.wait||!q.cmd.done())return;q.cmd=null;tone(1180,0,.15);const n=npcById(q.npc);q.i++;
+ if(q.i>=q.kinds.length){S.quest=null;renderGoal();if(n){say(n,'Great job!','잘했어!');n.want={kind:'done',ev:EV.simon,approach:true,opener:['You did it!','해냈다!'],say:clock+1.5,giveUp:clock+90}}return}
+ if(n)say(n,pick(['Good job!','Nice!','Great!']),'잘했어!',1.4);setTimeout(()=>{if(S.quest===q)simonShow()},1300)}
+const SEEK=[[-11,1.6],[-6.3,-2.2],[-11.3,-4.3],[-2.8,-4.3],[.9,-2.4],[3.4,-3],[10.8,-6.4],[10.6,2.6],[7.2,8.1],[3.6,7.6],[-7.6,7.2]];
+function startSeek(n){const here=roomAt(me.x,me.z),opts=SEEK.filter(p=>roomAt(p[0],p[1])!==here&&roomAt(p[0],p[1])!==roomAt(n.x,n.z)),p=pick(opts.length?opts:SEEK);
+ n.path=[];n.arrive=null;n.place(p[0],p[1],Math.random()*6);n.restMode='sit';n.seat=-.45*AGES[n.look.age].s;n.spot=null;n.spotKo='어딘가에 숨어 있어요';n.until=clock+9999;n.hiding=true;n.want=null;
+ Q({ev:'hide',type:'seek',npc:n.m.id,ko:`숨은 ${koName(n.m)} 찾기`,en:`Find ${n.m.name}!`});setTimeout(()=>{say(n,'Come and find me!','나 찾아 봐!',3);speak('Come and find me!',n)},700)}
+let nextDlg=null;const queueGame=(n,id)=>{nextDlg={n,id}};
+const DOING={stove:[["I'm cooking.",'요리하고 있어.'],["I'm cooking something yummy for us.",'우리 먹을 맛있는 거 만들고 있어.']],ksink:[["I'm washing the dishes.",'설거지하고 있어.'],["I'm doing the dishes. Almost done!",'설거지하는 중이야. 거의 끝났어!']],
+ fridge:[["I'm looking for a snack.",'간식 찾고 있어.'],["I'm looking for something to eat in the fridge.",'냉장고에서 먹을 거 찾는 중이야.']],chairs:[["I'm eating.",'먹고 있어.'],["I'm having a little snack at the table.",'식탁에서 간식 좀 먹는 중이야.']],
+ sofa:[["I'm watching TV.",'TV 보고 있어.'],["I'm watching a funny show on TV.",'TV에서 웃긴 프로그램 보는 중이야.']],arm:[["I'm reading.",'책 읽고 있어.'],["I'm reading a really good book.",'정말 재밌는 책 읽는 중이야.']],
+ shelf:[["I'm looking at books.",'책 구경하고 있어.'],["I'm looking for a book to read.",'읽을 책 찾는 중이야.']],play:[["I'm playing!",'놀고 있어!'],["I'm playing with my toys. Want to join?",'장난감 갖고 노는 중이야. 같이 할래?']],
+ window:[["I'm looking outside.",'밖을 보고 있어.'],["I'm looking out the window. It's a nice view.",'창밖 보는 중이야. 경치 좋다.']],desk:[["I'm studying.",'공부하고 있어.'],["I'm doing my homework at the desk.",'책상에서 숙제하는 중이야.']],
+ bededge:[["I'm resting.",'쉬고 있어.'],["I'm just resting for a bit.",'잠깐 쉬는 중이야.']],basin:[["I'm washing my face.",'세수하고 있어.'],["I'm washing my face and brushing my teeth.",'세수하고 이 닦는 중이야.']],shoes:[["I'm cleaning up.",'정리하고 있어.'],["I'm tidying up the shoes by the door.",'현관 신발 정리하는 중이야.']]};
+function doingLine(n){const s=n.spot||'',k=/^c\d$/.test(s)?'chairs':/^s\d$/.test(s)?'sofa':/^play|bedfloor/.test(s)?'play':s;return V(...(DOING[k]||[["Nothing much.",'별거 안 해.'],["Not much. Just walking around.",'별거 안 해. 그냥 돌아다니는 중이야.']]))}
+function opener(n){const m=n.m,P=pn(),k='g'+m.id,first=S.done[k]!==S.day;S.done[k]=S.day;
+ if(first&&period()==='morning')return V([`Good morning, ${P}!`,`좋은 아침, ${P}!`],[`Good morning, ${P}!`,`좋은 아침, ${P}!`],[`Morning, ${P}!`,`좋은 아침, ${P}!`]);
+ if(m.pers==='shy')return V(['Oh... yes?','아… 응?'],['Oh... um, yes?','아… 응, 왜?'],['Oh, um... did you need something?','아, 음… 뭐 필요한 거 있어?']);
+ if(m.age==='senior')return V(['Yes, dear?','그래, 얘야?'],['Yes, dear? What is it?','그래, 얘야. 무슨 일이니?'],['Yes, dear? What can I do for you?','그래, 얘야. 뭐 도와줄까?']);
+ if(m.age==='adult')return pick([V(['Yes, sweetie?','응, 왜 그러니?'],['Yes, sweetie? What is it?','응, 얘야. 왜 그러니?'],["Yes, sweetie? What's up?",'응, 얘야. 무슨 일이야?']),V(['Oh, hey! What is it?','어, 왜?'],['Oh, hey! Need something?','어, 왜? 필요한 거 있어?'],['Oh, hey there! Do you need something?','어, 왔구나! 뭐 필요한 거 있어?'])]);
+ if(m.pers==='cheerful')return V(["What's up?",'무슨 일이야?'],["Ooh, what's up?",'오, 무슨 일이야?'],["Ooh, what's up? Tell me!",'오, 무슨 일이야? 말해 봐!']);
+ return pick([V(['What?','왜?'],["Hm? What's up?",'응? 왜?'],["Hey, what's up?",'어, 무슨 일이야?']),V(['Yeah?','응?'],['Oh, hey! What is it?','어! 왜?'],['Oh, hey! What do you need?','어! 뭐 필요해?'])])}
+const DAYTALK={adult:[["It was busy, but good. Thanks for asking!",'바빴지만 좋았어. 물어봐 줘서 고마워!'],["Pretty good! I finished a big project at work.",'꽤 좋았어! 회사에서 큰 일을 하나 끝냈거든.']],teen:[["Not bad. I have a test tomorrow, though.",'나쁘지 않았어. 근데 내일 시험이 있어.'],["Good! I scored a goal in soccer practice.",'좋았어! 축구 연습에서 골 넣었어.']],kid:[["I drew a picture of our family today!",'오늘 우리 가족 그림 그렸어!'],["Great! I learned a new song at school.",'좋았어! 학교에서 새 노래 배웠어.']],senior:[["I took a nice walk in the park.",'공원에서 산책 잘했단다.'],["Lovely. I read the newspaper and had some tea.",'좋았지. 신문 읽고 차 한잔 마셨단다.']]};
+function talkTable(n,op){const m=n.m,old=isOld(m),ev=period()==='evening'||period()==='night',dt=pick(DAYTALK[m.age]);
+ const nodes={start:{say:op[0],ko:op[1],free:1,choices:[]},
+  week:{...SAY(['A picnic in the park?','공원으로 소풍 갈까?'],['How about a picnic in the park?','공원으로 소풍 가는 거 어때?'],['How about we have a picnic in the park?','공원에서 소풍하는 거 어때?']),choices:[OK(...V(['Yes! Good idea!','{응! 좋은 생각이야|네! 좋은 생각이에요}!'],['That sounds great!','{완전 좋아|정말 좋아요}!'],["I'd love that!",'{너무 좋아|너무 좋아요}!']),{reply:"Great! Let's do it.",replyKo:'좋아! 그렇게 하자.'}),OK(...V(["Let's go to the zoo!",'동물원 {가자|가요}!'],["Let's go to the zoo instead!",'대신 동물원 {가자|가요}!'],['Could we go to the zoo instead?','대신 동물원 가면 {안 돼|안 돼요}?']),{reply:'The zoo? Sure, why not!',replyKo:'동물원? 그래, 좋지!'})]},
+  cook:{...SAY(['Yes! Do you like it?','응! 맛있어?'],['I did! Do you like it?','내가 만들었지! 맛있어?'],['I did! How do you like it?','내가 만들었어! 맛이 어때?']),choices:[OK(...V(["Yes, it's yummy!",'{응, 맛있어|네, 맛있어요}!'],["Yes, it's the best!",'{응, 최고야|네, 최고예요}!'],["It's amazing! You're a great cook.",'{진짜 맛있어! 요리 정말 잘한다|정말 맛있어요! 요리 정말 잘하세요}.']),{reply:"Aww, thank you!",replyKo:'어머, 고마워!'})]},
+  how:pick(TALK.evening)()};
+ const pool=[
+  OK(...V(['This is yummy!','이거 맛있{다|어요}!'],['This is delicious!','이거 정말 맛있{다|어요}!'],['This is really good!','이거 정말 맛있{다|네요}!']),{reply:old?V("I'm glad you like it!","I'm glad you like it!","I'm so glad you like it!"):V('I know, right?','I know, right?','Right? So good!'),replyKo:old?'맛있다니 다행이다!':'그치?'}),
+  OK(...V(['Water, please.','물 {줘|주세요}.'],['Can you pass me the water, please?','물 좀 {건네줄래|건네주시겠어요}?'],['Could you pass me the water, please?','물 좀 {건네줄 수 있어|건네주실 수 있어요}?']),{reply:'Sure. Here you go.',replyKo:'그래. 여기 있어.'}),
+  OK(...V(['Can I have more?','더 먹어도 {돼|돼요}?'],['Can I have some more?','좀 더 먹어도 {돼|돼요}?'],['Could I have seconds, please?','한 그릇 더 먹어도 {될까|될까요}?']),{reply:old?'Of course! Eat as much as you like.':'Sure, help yourself!',replyKo:old?'물론이지! 먹고 싶은 만큼 먹어.':'그럼, 마음껏 먹어!'}),
+  OK(...V(["I don't like carrots.",'{나 당근 싫어|저 당근 싫어요}.'],["I don't really like carrots.",'{나 당근 별로야|저 당근 별로예요}.'],["I'm not a big fan of carrots.",'{나 당근 별로 안 좋아해|저 당근 별로 안 좋아해요}.']),{reply:old?'Just try one bite. They are good for you!':'Me neither! Shh, don\'t tell anyone.',replyKo:old?'한 입만 먹어 봐. 몸에 좋아!':'나도! 쉿, 아무한테도 말하지 마.'})];
+ if(ev)pool.push(OK(...V(['How was your day?','오늘 {어땠어|어떠셨어요}?'],['How was your day?','오늘 하루 {어땠어|어떠셨어요}?'],['So, how was your day?','그래서, 오늘 하루 {어땠어|어떠셨어요}?']),{reply:dt[0],replyKo:dt[1]}));
+ if(ev)pool.push(OK(...V(["What's for dessert?",'디저트는 {뭐야|뭐예요}?'],["What's for dessert?",'디저트는 {뭐야|뭐예요}?'],['Is there anything for dessert?','디저트 {있어|있어요}?']),{reply:old?'We have ice cream! But finish your vegetables first.':'I hope it\'s ice cream!',replyKo:old?'아이스크림 있어! 근데 채소 먼저 다 먹어야 해.':'아이스크림이면 좋겠다!'}));
+ pool.push(OK(...V(['What should we do this weekend?','이번 주말에 뭐 {할까|할까요}?'],['What should we do this weekend?','이번 주말에 뭐 {할까|할까요}?'],['Any plans for this weekend?','이번 주말에 계획 {있어|있으세요}?']),{next:'week'}));
+ if(old)pool.push(OK(...V(['Did you make this?','이거 {만들었어|만드셨어요}?'],['Did you make this?','이거 직접 {만들었어|만드셨어요}?'],['Did you make this yourself?','이거 직접 {만들었어|만드신 거예요}?']),{next:'cook'}));
+ nodes.start.choices=shuffle(pool).slice(0,4);
+ openDlg(n,nodes,()=>{const key='t'+period()+S.day;if(S.talked[m.id]!==key){S.talked[m.id]=key;addAff(m,2)}})}
+function talkMenu(n){const m=n.m,op=opener(n),dl=doingLine(n),per=period();
+ if(/^c\d$/.test(n.spot||'')&&!n.path.length&&n.restMode==='eat')return talkTable(n,op);
+ const nodes={start:{say:op[0],ko:op[1],free:1,choices:[]},how:pick((TALK[per]||TALK.night).concat(S.pl.level>=2&&per!=='night'&&per!=='latenight'?TALK2:[]))(),
+  game:{keepEn:1,...SAY(['Hide-and-seek or Simon Says?','숨바꼭질? 사이먼 가라사대?'],['Sure! Hide-and-seek or Simon Says?','좋아! 숨바꼭질 할까, 사이먼 가라사대 할까?'],['Sure! What should we play, hide-and-seek or Simon Says?','좋아! 뭐 할까? 숨바꼭질? 사이먼 가라사대?']),free:1,choices:[OK('Hide-and-seek!','숨바꼭질!',{fx:()=>queueGame(n,'hide')}),OK('Simon Says!','사이먼 가라사대!',{fx:()=>queueGame(n,'simon')})]}};
+ const C=[OK(...V(['Can I help you?','{도와줄까|도와드릴까요}?'],['Do you need any help?','{도움 필요해|도움 필요하세요}?'],['Is there anything I can help with?','{내가 도와줄 일 있어|제가 도와드릴 일 있어요}?']),{reply:V("Thank you! I'm okay.","That's sweet. I'm okay, thanks!","Aw, that's so sweet of you. I'm all good, thanks!"),replyKo:V('고마워! 괜찮아.','다정하네. 괜찮아, 고마워!','어머, 정말 다정하다. 다 괜찮아, 고마워!'),next:'how'}),
+  OK(...V(['What are you doing?','뭐 {해|하세요}?'],['What are you doing?','뭐 하고 {있어|계세요}?'],['What are you up to?','뭐 하고 {있어|계세요}?']),{reply:dl[0],replyKo:dl[1]})];
+ const canPlay=isYoung(m)||m.pers==='playful'||m.aff>=40;
+ C.push(OK(...V(["Let's play!",'{놀자|놀아요}!'],["Let's play together!",'같이 {놀자|놀아요}!'],['Do you want to play a game with me?','{나랑 게임 할래|저랑 게임 하실래요}?']),S.quest?{reply:"Let's finish what you're doing first!",replyKo:'하던 일부터 먼저 끝내자!'}:canPlay?{next:'game'}:{reply:V("Sorry, I'm busy.","Sorry, I'm busy right now. Maybe later!","I'd love to, but I'm a bit busy right now. Maybe later?"),replyKo:'미안, 지금은 좀 바빠. 이따 놀자!'}));
+ if(Math.random()<.5){const ok=isOld(m)&&S.done['snk'+m.id]!==S.day;C.push(OK(...V(['Can I have a snack?','간식 먹어도 {돼|돼요}?'],['Can I have a snack?','간식 먹어도 {돼|돼요}?'],['Could I grab a snack?','간식 좀 먹어도 {될까|될까요}?']),ok?{reply:"Sure! Here's an apple.",replyKo:'그럼! 여기 사과.',fx:()=>{S.done['snk'+m.id]=S.day;placeItem('apple',[me.x,me.y,me.z]);pickUp('apple',true)}}:isOld(m)?{reply:'You already had a snack today!',replyKo:'오늘 간식은 벌써 먹었잖아!'}:{reply:"Me too! Let's ask the grown-ups.",replyKo:'나도 먹고 싶어! 어른들한테 물어보자.'}))}
+ else C.push(OK(...V(['I love you!','사랑{해|해요}!'],['I love you!','사랑{해|해요}!'],["I'm so glad we're family.",'우리가 가족이라서 정말 {좋아|좋아요}.']),{reply:V('I love you, too!','I love you, too!','Me too. I love you so much.'),replyKo:V('나도 사랑해!','나도 사랑해!','나도. 정말 사랑해.'),fx:()=>{if(S.done['lv'+m.id]!==S.day){S.done['lv'+m.id]=S.day;addAff(m,2)}}}));
+ nodes.start.choices=C;openDlg(n,nodes,()=>{const key=per+S.day;if(S.talked[m.id]!==key){S.talked[m.id]=key;addAff(m,2)}})}
+
 /* ---------- world spawn ---------- */
 let npcs=[],me=null,friend=null;
 const prev=new Map();
@@ -714,7 +836,7 @@ function updatePlayer(dt){let fx=0,sx=0;const busy=!!D||panelOpen()||mode!=='pla
  if(L>.08){const n=L>1?1/L:1;fx*=n;sx*=n;const sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw),sp=run?6.2:4.2;mx=(-sy*fx+cy*sx)*sp;mz=(-cy*fx-sy*sx)*sp;me.yaw=turnTo(me.yaw,Math.atan2(mx,mz),dt*12);if(clock>helpT-11)hideHelp()}
  const nx=me.x+mx*dt;if(!blocked(nx,me.z,me.y))me.x=nx;const nz=me.z+mz*dt;if(!blocked(me.x,nz,me.y))me.z=nz;
  for(const n of chars()){if(n.hidden)continue;const dx=me.x-n.x,dz=me.z-n.z,d=Math.hypot(dx,dz);if(d<.6&&d>.001){const ax=me.x+dx/d*(.6-d),az=me.z+dz/d*(.6-d);if(!blocked(ax,az,me.y)){me.x=ax;me.z=az}}}
- if(jumpQ&&me.onG&&!busy){me.vy=7.2;me.onG=false}jumpQ=false;
+ if(jumpQ&&me.onG&&!busy){me.vy=7.2;me.onG=false;me.jumped=clock}jumpQ=false;
  me.vy-=24*dt;me.y+=me.vy*dt;const gh=groundAt(me.x,me.z,me.y);if(me.y<=gh){if(gh-me.y<.4||me.vy<=0){me.y=gh;me.vy=0}me.onG=true}else me.onG=me.y-gh<.03;
  me.mode=L>.08?'walk':'idle';me.speed=L*(run?1.5:1);me.sync();me.anim(dt);
  const r=roomAt(me.x,me.z);if(r!==lastRoom){lastRoom=r;if(ROOMS[r]){const t=$('#roomT');t.textContent=`${ROOMS[r].en} · ${ROOMS[r].ko}`;t.classList.add('on');roomT=clock+2.2;learn(ROOMS[r].en.toLowerCase(),ROOMS[r].ko,1)}}}
@@ -722,9 +844,13 @@ let roomT=0;
 function updateCamera(dt){let tx=me.x,tz=me.z,ty=me.y+1.2,dd=cam.dist;
  if(D&&D.ch&&dist(D.ch,me)<5){tx=(me.x+D.ch.x)/2;tz=(me.z+D.ch.z)/2;ty=me.y-.5;dd=Math.min(cam.dist,6.5)}
  const k=1-Math.exp(-dt*8);cam.tx+=(tx-cam.tx)*k;cam.ty+=(ty-cam.ty)*k;cam.tz+=(tz-cam.tz)*k;cam.cd=(cam.cd||dd)+(dd-(cam.cd||dd))*k;
- const cp=Math.cos(cam.pitch);camera.position.set(cam.tx+Math.sin(cam.yaw)*cp*cam.cd,cam.ty+Math.sin(cam.pitch)*cam.cd,cam.tz+Math.cos(cam.yaw)*cp*cam.cd);camera.lookAt(cam.tx,cam.ty,cam.tz)}
+ const cp=Math.cos(cam.pitch);cv2.set(cam.tx+Math.sin(cam.yaw)*cp*cam.cd,cam.ty+Math.sin(cam.pitch)*cam.cd,cam.tz+Math.cos(cam.yaw)*cp*cam.cd);
+cv1.set(cam.tx,cam.ty,cam.tz);cv2.sub(cv1);const L=cv2.length();cv2.normalize();camRay.set(cv1,cv2);camRay.far=L;
+ if(!camBlock.length)camBlock=[...walls,door.pivot,...LINT];const h=camRay.intersectObjects(camBlock,true);let d=h.length?Math.max(.5,h[0].distance-.3):L;cam.cur=cam.cur==null||d<cam.cur?d:cam.cur+(d-cam.cur)*Math.min(1,dt*3);
+ camera.position.copy(cv1).addScaledVector(cv2,cam.cur);camera.lookAt(cv1);me.c.g.visible=!me.hidden&&cam.cur>.75;for(const n of chars()){if(n.hidden)continue;const dx=n.x-camera.position.x,dz=n.z-camera.position.z;n.c.g.visible=dx*dx+dz*dz>1.1}}
+const camRay=new THREE.Raycaster(),cv1=new THREE.Vector3(),cv2=new THREE.Vector3();let camBlock=[];
 const ray=new THREE.Raycaster(),tv1=new THREE.Vector3(),tv2=new THREE.Vector3();
-function fadeWalls(dt,fx,fy,fz){const hit=new Set();[0,1].forEach(i=>{tv1.set(fx,fy+(i?-.8:.4),fz);tv2.subVectors(tv1,camera.position);const len=tv2.length();tv2.normalize();ray.set(camera.position,tv2);ray.far=len;ray.intersectObjects(walls,false).forEach(h=>hit.add(h.object))});
+function fadeWalls(dt,fx,fy,fz,off){const hit=new Set();if(!off)[0,1].forEach(i=>{tv1.set(fx,fy+(i?-.8:.4),fz);tv2.subVectors(tv1,camera.position);const len=tv2.length();tv2.normalize();ray.set(camera.position,tv2);ray.far=len;ray.intersectObjects(walls,false).forEach(h=>hit.add(h.object))});
  for(const w of walls){const u=w.userData,tg=hit.has(w)?.14:1;u.op+=(tg-u.op)*Math.min(1,dt*8);w.material.opacity=u.op;w.material.depthWrite=u.op>.9;u.trim.material.opacity=u.op;w.children.forEach(c=>{if(c!==u.trim)c.visible=u.op>.6})}}
 
 /* ---------- NPC update ---------- */
@@ -742,7 +868,7 @@ function updateNPC(n,dt){
   else{n.path=[];n.restMode='wave';n.restYaw=Math.atan2(me.x-n.x,me.z-n.z);n.seat=0}
   if(clock>w.say&&d<12){say(n,w.opener[0],w.opener[1]);if(d<6&&!D)speak(w.opener[0],n);w.say=clock+10}}
  else if(!n.path.length&&clock>n.until&&!n.out&&n.stage!=='wait'&&n.stage!=='leave')chooseActivity(n);
- if(n.path.length)stepPath(n,dt);else{n.mode=n.restMode;n.speed=0;n.yaw=turnTo(n.yaw,n.restYaw,dt*6);if(n.restMode==='sleep'&&mode==='play'&&clock>(n.zz||0)){n.zz=clock+rand(6,11);n.bub.textContent='Zzz…';n.bub.hidden=false;n.bubUntil=clock+3}}
+ if(n.path.length)stepPath(n,dt);else{n.mode=n.restMode;n.speed=0;n.yaw=turnTo(n.yaw,n.restYaw,dt*6);if(n.hiding&&mode==='play'&&dist(n,me)<5&&clock>(n.zz||0)){n.zz=clock+rand(5,8);say(n,'Hehe...','히히…',2)}if(n.restMode==='sleep'&&mode==='play'&&clock>(n.zz||0)){n.zz=clock+rand(6,11);n.bub.textContent='Zzz…';n.bub.hidden=false;n.bubUntil=clock+3}}
  n.anim(dt);n.sync()}
 const chars=()=>friend?[...npcs,friend]:npcs;
 
@@ -763,7 +889,7 @@ function director(dt){dirT-=dt;if(dirT>0)return;dirT=rand(9,16);
  if(S.dinner){if(S.done.salt!==S.day&&Math.random()<.6){const g=npcs.filter(n=>!n.out&&n.m&&n.spot&&n.spot[0]==='c');if(g.length)startEvent(EV.salt,pick(g))}return}
  let list=EVENTS.filter(e=>!e.special&&eligible(e));if(Math.random()<.25)list=list.concat(EVENTS.filter(e=>FLEX.has(e.id)&&!list.includes(e)&&e.lvl<=S.pl.level&&S.done[e.id]!==S.day&&givers(e).length));if(!list.length)return;
  const ev=list.find(e=>e.id==='breakfast')||list.find(e=>e.id==='dinner'&&S.time/60>17.6)||pick(list);startEvent(ev)}
-const FLEX=new Set(['teddy','remote','play','book','towel','prank','homework','story','vocab','apple']);
+const FLEX=new Set(['simon','hide','teddy','remote','play','book','towel','prank','homework','story','vocab','apple']);
 const mt=(m,k)=>k==='any'||(k==='old'&&isOld(m))||(k==='young'&&isYoung(m))||m.age===k||m.pers===k;
 const CHAT=[
  {a:'old',b:'young',l:[['Did you brush your teeth?','이 닦았니?'],['Yes, I did!','네, 닦았어요!']]},
@@ -773,26 +899,32 @@ const CHAT=[
  {a:'young',b:'young',l:[["Let's play tag!",'술래잡기 하자!'],["Okay! You're it!",'좋아! 네가 술래야!']],act:'play'},
  {a:'young',b:'old',l:[['Can I have a snack?','간식 먹어도 돼요?'],['Sure. How about an apple?','그럼. 사과 어때?']]},
  {a:'teen',b:'any',l:[["Can you keep it down? I'm studying.",'좀 조용히 해 줄래? 나 공부 중이야.'],['Oops, sorry!','앗, 미안!']]},
- {a:'any',b:'any',l:[['What time is it?','지금 몇 시야?'],["It's {t}.",'{k}이야.']]},
+ {a:'any',b:'any',l:[['What time is it?','지금 몇 시야?'],["It's {t}.",'{k}.']]},
  {a:'senior',b:'any',l:[['Have you seen my glasses?','내 안경 봤니?'],["They're on your head!",'머리 위에 있잖아요!']]},
  {a:'any',b:'any',l:[['You look happy today!','오늘 기분 좋아 보이네!'],["I am! It's a beautiful day.",'응! 날씨가 정말 좋잖아.']],per:['morning','afternoon']},
  {a:'any',b:'any',l:[["I'm so tired today.",'오늘 너무 피곤해.'],["Let's go to bed early.",'일찍 자자.']],per:['night']},
  {a:'any',b:'any',l:[['How was your day?','오늘 하루 어땠어?'],['It was great, thanks!','좋았어, 고마워!']],per:['evening']},
  {a:'any',b:'any',l:[['This is delicious!','이거 정말 맛있다!'],['Can you pass me the water, please?','물 좀 건네줄래?']],dinner:1},
  {a:'any',b:'any',l:[['Who wants more?','더 먹을 사람?'],['Me, please!','저요!']],dinner:1},
- {a:'kind',b:'any',l:[['You did a great job today.','오늘 정말 잘했어.'],['Thank you!','고마워!']]},
+ {a:'old',b:'any',l:[['How was your day?','오늘 하루 어땠어?'],['It was good, thanks!','좋았어요, 고마워요!']],dinner:1},
+ {a:'any',b:'old',l:[['Can you pass the rice, please?','밥 좀 건네줄래요?'],['Sure, here you go.','그래, 여기 있어.']],dinner:1},
+ {a:'old',b:'young',l:[["Don't talk with your mouth full!",'입에 음식 넣고 말하지 마!'],['Sorry!','죄송해요!']],dinner:1},
+ {a:'old',b:'old',l:[['This soup is so good!','이 국 정말 맛있다!'],['Thanks! I made it myself.','고마워! 내가 직접 만들었어.']],dinner:1},
+ {a:'young',b:'old',l:[['Can I have some more?','더 먹어도 돼요?'],['Of course. Here you go.','물론이지. 여기 있어.']],dinner:1},
+ {a:'young',b:'any',l:[['Guess what happened today!','오늘 무슨 일 있었는지 맞혀 봐!'],['What? Tell me!','뭔데? 말해 봐!']],dinner:1},
+ {a:'kind',b:'any',l:[['Do you need anything?','뭐 필요한 거 있어?'],["No, I'm okay. Thanks!",'아니, 괜찮아. 고마워!']]},
  {a:'playful',b:'any',l:[['Boo! Ha ha, did I scare you?','왁! 하하, 놀랐지?'],["Hey! Don't do that!",'야! 그러지 마!']]},
  {a:'cheerful',b:'any',l:[['La la la~ What a nice day!','랄랄라~ 좋은 날이야!'],["You're in a good mood!",'기분 좋아 보이네!']]},
  {a:'curious',b:'any',l:[['Why is the sky blue?','하늘은 왜 파래?'],["Good question! Let's find out.",'좋은 질문이야! 같이 알아보자.']]},
  {a:'shy',b:'any',l:[['Um... can I sit with you?','저기… 같이 앉아도 돼?'],['Of course! Come here.','당연하지! 이리 와.']]},
- {a:'any',b:'any',l:[['I love you!','사랑해!'],['I love you, too!','나도 사랑해!']]}];
+ {a:'old',b:'young',l:[['Did you finish your homework?','숙제 다 했니?'],["Almost! I'll finish it after this.",'거의요! 이거 하고 끝낼게요.']]}];
 function chatter(dt){chatT-=dt;if(chatT>0)return;chatT=rand(11,20);
- const av=npcs.filter(n=>!n.hidden&&!n.out&&!n.want&&!(D&&D.ch===n)&&!n.path.length&&n.restMode!=='sleep');
+ const av=npcs.filter(n=>!n.hidden&&!n.out&&!n.want&&!(D&&D.ch===n)&&!n.path.length&&n.restMode!=='sleep'&&!n.hiding);
  const near=av.filter(n=>dist(n,me)<4.5);
  if(near.length&&!D&&Math.random()<.35){const n=pick(near),g=GREET[n.m.pers]();n.restYaw=Math.atan2(me.x-n.x,me.z-n.z);say(n,g[0],g[1]);if(!speaking())speak(g[0],n);return}
  const pairs=[];for(const a of av)for(const b of av)if(a!==b&&dist(a,b)<5.5)pairs.push([a,b]);if(!pairs.length)return;const per=period();
- for(let tr=0;tr<14;tr++){const[a,b]=pick(pairs),r=pick(CHAT);if(r.per&&!r.per.includes(per))continue;if(r.dinner&&!S.dinner)continue;if(!mt(a.m,r.a)||!mt(b.m,r.b))continue;
-  const f=s=>s.replace('{t}',timeEn()).replace('{k}',timeKo());const close=dist(a,me)<6;
+ for(let tr=0;tr<14;tr++){const[a,b]=pick(pairs),r=pick(CHAT);if(r.per&&!r.per.includes(per))continue;const seated=/^c\d$/.test(a.spot||'')&&/^c\d$/.test(b.spot||'');if(r.dinner&&!seated)continue;if(!r.dinner&&seated&&Math.random()<.7)continue;if(!mt(a.m,r.a)||!mt(b.m,r.b))continue;
+  const f=s=>s.replace('{t}',timeEn()).replace('{k}',josa(timeKo(),'이야','야'));const close=dist(a,me)<6;
   a.restYaw=Math.atan2(b.x-a.x,b.z-a.z);say(a,f(r.l[0][0]),f(r.l[0][1]),4);if(close&&!D&&!speaking())speak(f(r.l[0][0]),a);
   setTimeout(()=>{if(b.hidden||b.out)return;b.restYaw=Math.atan2(a.x-b.x,a.z-b.z);say(b,f(r.l[1][0]),f(r.l[1][1]),4);if(close&&!D)speak(f(r.l[1][0]),b);
    if(r.act==='out'&&!S.dinner)goOut(b,dur(30),["I'm back!",'다녀왔어!']);else if(r.act==='bed'&&!taken('bedfloor',b)){b.until=clock+30;goSpot(b,SP.bedfloor)}else if(r.act==='play'){[[a,'play1'],[b,'play2']].forEach(([c,id])=>{if(!taken(id,c)){c.until=clock+30;goSpot(c,SP[id])}})}},2400);return}}
@@ -823,21 +955,23 @@ function promptText(t){const q=S.quest;
  const th=t.t;if(q&&q.type==='go'&&q.to===th.id)return q.ko.replace(/\s*\(.*\)/,'')+' · '+q.en;if(q&&q.type==='fetch'&&q.to===th.id&&me.carry===q.item)return `${ITEMS[q.item].ko} 넣기 · Put it in`;
  if(th.kind==='door')return door.open?'문 닫기 · Close the door':'문 열기 · Open the door';if(th.kind==='bed')return '잠자기 · Go to bed';if(th.kind==='tv')return tvOn?'TV 끄기 · Turn off the TV':'TV 켜기 · Turn on the TV';if(th.kind==='clock')return '시계 보기 · What time is it?';
  return `살펴보기 · ${th.en}`}
-function interact(){if(D){if(D.choices.length===1)choose(0);return}if(panelOpen()||mode!=='play'||clock<iCool)return;const t=target;if(!t)return;
+function interact(){if(D){if(D.choices.length===1)choose(0);return}if(panelOpen()||mode!=='play'||clock<iCool)return;const t=target;if(!t){if(me.carry){showToast('Put it down.',`${josa(ITEMS[me.carry].ko,'을','를')} 내려놓았어요`);drop()}return}
  if(t.type==='npc')talk(t.ch);else if(t.type==='item')pickUp(t.id);else useThing(t.t)}
 function talk(n){const q=S.quest;if(n.isFriend)return friendTalk();
+ if(q&&q.type==='seek'&&q.npc===n.m.id){n.hiding=false;n.until=0;n.seat=0;S.quest=null;renderGoal();return openDlg(n,EV.hide.done(n),()=>finish(EV.hide,n))}
+ if(q&&q.type==='simon'&&q.npc===n.m.id&&q.say)return openDlg(n,{start:{say:q.say,ko:'(지금 할 일을 다시 말해 줬어요)',choices:[OK('Okay!','알았어{|요}!')]}});
  if(q&&q.type==='fetch'&&!q.to&&q.npc===n.m.id&&me.carry===q.item){const ev=EV[q.ev];const keepHome=!['card','apple','milk'].includes(q.item);if(keepHome)placeItem(q.item,HOME[q.item]);else stashItem(q.item);S.quest=null;renderGoal();n.want=null;return openDlg(n,ev.done(n),()=>finish(ev,n))}
- if(me.carry&&!n.want){const it=ITEMS[me.carry];return openDlg(n,{start:{say:`Oh, ${art(it.en)}! Thanks, but I don't need it right now.`,ko:`어, ${it.ko}네! 고마운데 지금은 필요 없어.`,choices:[OK('Okay!','알았어!')]}})}
+ if(me.carry&&!n.want){const it=ITEMS[me.carry];return openDlg(n,{start:{say:`Oh, ${me.carry==='milk'?'some milk':art(it.en)}! Thanks, but I don't need it right now.`,ko:`어, ${it.ko}네! 고마운데 지금은 필요 없어.`,choices:[OK('Okay!','알았어{|요}!')]}})}
  if(n.want){const w=n.want;n.want=null;n.until=0;if(w.kind==='done')return openDlg(n,w.ev.done(n),()=>finish(w.ev,n));return openDlg(n,w.ev.nodes(n),()=>{if(w.ev.instant)finish(w.ev,n)})}
- if(q&&q.npc===n.m.id&&q.type==='fetch')return openDlg(n,{start:{say:`Did you find the ${ITEMS[q.item].en}?`,ko:`${ITEMS[q.item].ko} 찾았어?`,choices:[OK("Not yet. I'm still looking.",'아직. 계속 찾고 있어.'),NO('Yes, I did.','응, 찾았어.',"Really? I don't see it. Can you bring it to me?",'정말? 안 보이는데. 나한테 가져다줄래?')]}});
- if(n.restMode==='sleep'&&!n.path.length)return openDlg(n,{start:{...SAY(['Zzz... Oh, hi. Go to sleep.','쿨쿨… 어, 안녕. 얼른 자.'],["Zzz... Huh? It's so late. Go to sleep, okay?",'쿨쿨… 응? 너무 늦었어. 얼른 자, 알았지?'],["Mmm... what time is it? It's the middle of the night. Get some sleep, okay?",'음… 지금 몇 시야? 한밤중이잖아. 얼른 자, 알았지?']),choices:[OK('Sorry! Good night.','미안! 잘 자.'),OK('Okay. Sweet dreams!','알았어. 좋은 꿈 꿔!')]}});
+ if(q&&q.npc===n.m.id&&q.type==='fetch')return openDlg(n,{start:{say:`Did you find the ${ITEMS[q.item].en}?`,ko:`${ITEMS[q.item].ko} 찾았어?`,choices:[OK("Not yet. I'm still looking.",'{아직. 계속 찾고 있어|아직이요. 계속 찾고 있어요}.'),NO('Yes, I did.','{응, 찾았어|네, 찾았어요}.',"Really? I don't see it. Can you bring it to me?",'정말? 안 보이는데. 나한테 가져다줄래?')]}});
+ if(n.restMode==='sleep'&&!n.path.length)return openDlg(n,{start:{...SAY(['Zzz... Oh, hi. Go to sleep.','쿨쿨… 어, 안녕. 얼른 자.'],["Zzz... Huh? It's so late. Go to sleep, okay?",'쿨쿨… 응? 너무 늦었어. 얼른 자, 알았지?'],["Mmm... what time is it? It's the middle of the night. Get some sleep, okay?",'음… 지금 몇 시야? 한밤중이잖아. 얼른 자, 알았지?']),choices:[OK('Sorry! Good night.','{미안! 잘 자|죄송해요! 안녕히 주무세요}.'),OK('Okay. Sweet dreams!','{알았어. 좋은 꿈 꿔|알겠어요. 좋은 꿈 꾸세요}!')]}});
  smalltalk(n)}
 function useThing(t){const q=S.quest;
  if(q&&q.type==='go'&&q.to===t.id){const f=q.onGo;S.quest=null;renderGoal();tone(990,0,.12);if(f)f();if(!S.quest)afterGo(q);return}
  if(q&&q.type==='fetch'&&q.to===t.id&&me.carry===q.item){stashItem(q.item);S.quest=null;renderGoal();showToast('Put it in the toy box.','장난감 상자에 넣었어요');afterGo(q);return}
- if(t.kind==='door'){setDoor(!door.open);door.closeAt=0;const o=door.open;learn(o?'Open the door.':'Close the door.',o?'문을 열어요.':'문을 닫아요.');tone(o?520:420,0,.15,'triangle');return}
+ if(t.kind==='door'){setDoor(!door.open);door.closeAt=0;const o=door.open;learn(o?'I opened the door.':'I closed the door.',o?'문을 열었어요.':'문을 닫았어요.');tone(o?520:420,0,.15,'triangle');return}
  if(t.kind==='bed'){if(S.time>=20*60||(q&&q.type==='bed'))return sleep(false);return showToast("It's not bedtime yet.",'아직 잘 시간이 아니에요. (밤 8시부터 잘 수 있어요)',true)}
- if(t.kind==='tv'){tvOn=!tvOn;const s=tvOn?'Turn on the TV.':'Turn off the TV.';learn(s,tvOn?'TV를 켜요.':'TV를 꺼요.');return showToast(s,tvOn?'TV를 켰어요':'TV를 껐어요',true)}
+ if(t.kind==='tv'){tvOn=!tvOn;const s=tvOn?'I turned on the TV.':'I turned off the TV.';learn(s,tvOn?'TV를 켰어요.':'TV를 껐어요.');return showToast(s,tvOn?'TV를 켰어요':'TV를 껐어요',true)}
  if(t.kind==='clock'){const s=`It's ${timeEn()}.`;learn(s,`지금은 ${timeKo()}예요.`);return showToast(s,`지금은 ${timeKo()}예요`,true)}
  learn(t.en,t.ko,1);showToast(`This is ${art(t.en)}.`,`${t.ko}예요`,true)}
 function afterGo(q){const n=npcById(q.npc),ev=EV[q.ev];if(!n||!ev)return;if(q.instant)openDlg(n,ev.done(n),()=>finish(ev,n));else n.want={kind:'done',ev,approach:true,opener:['Thank you!','고마워!'],say:clock+.5,giveUp:clock+90}}
@@ -851,14 +985,38 @@ function showNode(id,first){const nd=D.nodes[id];if(!nd){endDlg();return}D.nd=nd
  D.choices=nd.choices?shuffle(nd.choices.map(c=>Object.assign({},c))):[{en:nd.ans||'Okay!',ko:nd.ansKo||'알겠어!',ok:1,auto:!nd.ans,next:nd.next}];
  setLine(nd.say,nd.ko,nd.note,first);renderChoices()}
 function setLine(en,ko,note,cancel){$('#dName').textContent=D.ch.disp;$('#dRole').textContent=D.ch.roleKo;$('#dLine').textContent=en;$('#dKo').textContent=ko||'';const nt=$('#dNote');nt.hidden=!note;nt.textContent=note||'';speak(en,D.ch,cancel);learn(en,ko)}
+const toks=s=>String(s).split(/\s+/).filter(Boolean);
+const COMMON=['is','are','the','a','you','to','do','it','me','my','can','not','we','your','go','I'];
+const canBuild=c=>!c.auto&&!D.nd.keepEn&&toks(c.en).length>=2;
+const showEn=c=>c.auto||D.nd.keepEn||c.used||toks(c.en).length<2;
 function renderChoices(){D.rt=performance.now();const show=hintOn();$('#dKo').hidden=!show;$('#dHint').textContent=show?'힌트 숨기기':'한국어 힌트';
- $('#dCh').innerHTML=D.choices.map((c,i)=>`<button class="ch${c.used?' no':''}" data-i="${i}" ${c.used?'disabled':''}><span class="n">${i+1}</span><span><span class="t">${esc(c.en)}</span>${show||c.used?`<span class="k">${esc(c.ko)}</span>`:''}</span></button>`).join('')}
-function choose(i){if(!D)return;const c=D.choices[i];if(!c||c.used)return;speak(c.en,me,true);
- if(c.ok){const multi=D.choices.length>1;if(!c.auto)learn(c.en,c.ko);if(multi)gainXP(D.wrong?4:8);D.wrong=false;if(c.fx)c.fx();
-  if(c.reply){D.nodes.__r={say:c.reply,ko:c.replyKo,next:c.next};showNode('__r')}else if(c.next)showNode(c.next);else endDlg()}
- else{c.used=true;D.wrong=true;D.hint=true;setLine(c.retry,c.rko,D.nd.note);renderChoices();tone(220,0,.2,'triangle')}}
-function endDlg(){const d=D;D=null;$('#dlg').hidden=true;$('#touch').classList.remove('dim');iCool=clock+.35;if(d&&d.onEnd)d.onEnd();save()}
-$('#dCh').addEventListener('click',e=>{const b=e.target.closest('.ch');if(b&&D&&performance.now()-D.rt>380)choose(+b.dataset.i)});
+ if(D.build)return renderBuild();
+ if(D.choices.length===1&&canBuild(D.choices[0]))return startBuild(0);
+ const many=D.choices.some(c=>!showEn(c));
+ $('#dCh').innerHTML=(many?'<p class="chq">무슨 말을 할까요? 고른 뒤 영어 문장을 직접 만들어요</p>':'')+D.choices.map((c,i)=>`<button class="ch${c.used?' no':''}" data-i="${i}" ${c.used?'disabled':''}><span class="n">${i+1}</span><span><span class="t${showEn(c)?' en':''}">${esc(showEn(c)?c.en:kv(c.ko))}</span>${showEn(c)&&!c.auto&&(show||c.used)?`<span class="k">${esc(kv(c.ko))}</span>`:''}</span></button>`).join('')}
+function choose(i){if(!D||D.build)return;const c=D.choices[i];if(!c||c.used)return;
+ if(c.ok){if(canBuild(c))return startBuild(i);speak(c.en,me,true);okPath(c,D.choices.length>1&&!D.nd.free?8:0)}
+ else{c.used=true;D.wrong=true;D.hint=true;speak(c.en,me,true);setLine(c.retry,c.rko,D.nd.note);renderChoices();tone(220,0,.2,'triangle')}}
+function okPath(c,xp){if(!D)return;D.build=null;if(!c.auto)learn(c.en,kv(c.ko));if(xp)gainXP(D.wrong?Math.ceil(xp/2):xp);D.wrong=false;if(c.fx)c.fx();
+ if(c.reply){D.nodes.__r={say:c.reply,ko:c.replyKo,next:c.next};showNode('__r')}else if(c.next)showNode(c.next);else endDlg()}
+const kv=s=>String(s).replace(/\{([^|{}]*)\|([^{}]*)\}/g,(_,a,b)=>D&&D.ch&&D.ch.m&&isOld(D.ch.m)?b:a);
+function startBuild(i){const c=D.choices[i],t=toks(c.en),lv=S.pl.level,nd=lv>=3?2:lv>=2?1:0,low=new Set(t.map(w=>w.toLowerCase().replace(/[^a-z']/g,'')));
+ let ex=[];D.choices.forEach(o=>{if(o!==c)toks(o.en).forEach(w=>{const b=w.toLowerCase().replace(/[^a-z']/g,'');if(b&&!low.has(b)&&!ex.includes(w))ex.push(w)})});ex=shuffle(ex);COMMON.forEach(w=>{if(!low.has(w.toLowerCase())&&!ex.includes(w))ex.push(w)});
+ let pool=t.concat(ex.slice(0,nd));for(let k=0;k<5;k++){pool=shuffle(pool);if(pool.slice(0,t.length).join(' ')!==t.join(' '))break}
+ D.build={c,t,pool:pool.map(w=>({w,used:false})),picked:[],fails:0,done:false,hint:-1,msg:'',state:''};renderBuild()}
+function renderBuild(){const b=D.build;D.rt=performance.now();
+ $('#dCh').innerHTML=`<div class="bd"><div class="bq">영어로 말해 보세요<b>${esc(kv(b.c.ko))}</b></div><div class="ba${b.state?' '+b.state:''}">${b.picked.length?b.picked.map((k,j)=>`<button class="wb on${b.bad&&b.bad.includes(j)?' bad':''}" data-p="${j}">${esc(b.pool[k].w)}</button>`).join(''):'<span class="ph0">아래 단어를 순서대로 눌러요</span>'}</div><div class="bp">${b.pool.map((o,k)=>`<button class="wb${o.used?' used':''}${b.hint===k?' hint':''}" data-w="${k}" ${o.used||b.done?'disabled':''}>${esc(o.w)}</button>`).join('')}</div><div class="bt"><span class="bm">${esc(b.msg)}</span>${b.done?'':'<button data-b="undo">한 칸 지우기</button><button data-b="skip">정답 보기</button>'}</div></div>`}
+function nextHint(){const b=D.build;if(b.fails<2){b.hint=-1;return}const w=b.t[b.picked.length];b.hint=b.pool.findIndex(o=>!o.used&&o.w===w)}
+function pickWord(k){const b=D&&D.build;if(!b||b.done)return;const o=b.pool[k];if(!o||o.used)return;o.used=true;b.picked.push(k);b.bad=null;b.state='';b.msg='';tone(880,0,.05);
+ if(b.picked.length===b.t.length)return checkBuild();nextHint();renderBuild()}
+function unpick(j){const b=D&&D.build;if(!b||b.done||!b.picked.length)return;if(j==null)j=b.picked.length-1;const k=b.picked.splice(j,1)[0];b.pool[k].used=false;b.bad=null;nextHint();renderBuild()}
+function checkBuild(){const b=D.build,words=b.picked.map(k=>b.pool[k].w);
+ if(words.join(' ')===b.t.join(' ')){b.done=true;b.state='ok';b.hint=-1;b.msg=b.fails?'좋아요!':'완벽해요!';renderBuild();tone(1180,0,.15);speak(b.c.en,me,true);setTimeout(()=>{if(D&&D.build===b)okPath(b.c,D.nd.free?4:b.fails?5:10)},1100);return}
+ b.fails++;b.bad=words.map((w,j)=>w!==b.t[j]?j:-1).filter(j=>j>=0);b.state='no';b.msg=b.fails>=2?'반짝이는 단어를 눌러 보세요':'순서를 다시 확인해 보세요';tone(220,0,.2,'triangle');renderBuild();
+ setTimeout(()=>{if(!D||D.build!==b)return;let keep=0;while(keep<words.length&&words[keep]===b.t[keep])keep++;b.picked.slice(keep).forEach(k=>b.pool[k].used=false);b.picked=b.picked.slice(0,keep);b.bad=null;b.state='';nextHint();renderBuild()},900)}
+function skipBuild(){const b=D&&D.build;if(!b||b.done)return;b.pool.forEach(o=>o.used=false);b.picked=b.t.map(w=>{const k=b.pool.findIndex(o=>!o.used&&o.w===w);b.pool[k].used=true;return k});b.done=true;b.state='ok';b.hint=-1;b.msg='이렇게 말하면 돼요';renderBuild();speak(b.c.en,me,true);setTimeout(()=>{if(D&&D.build===b)okPath(b.c,0)},2000)}
+function endDlg(){const d=D;D=null;$('#dlg').hidden=true;$('#touch').classList.remove('dim');iCool=clock+.35;if(d&&d.onEnd)d.onEnd();const nx=nextDlg;nextDlg=null;if(nx)setTimeout(()=>{S.done[nx.id]=S.day;openDlg(nx.n,EV[nx.id].nodes(nx.n),()=>{})},150);save()}
+$('#dCh').addEventListener('click',e=>{if(!D)return;const w=e.target.closest('.wb,[data-b],.ch');if(!w)return;if(w.dataset.w!=null)return pickWord(+w.dataset.w);if(w.dataset.p!=null)return unpick(+w.dataset.p);if(w.dataset.b==='undo')return unpick();if(w.dataset.b==='skip')return skipBuild();if(performance.now()-D.rt>380)choose(+w.dataset.i)});
 $('#dSpeak').onclick=()=>{if(D)speak($('#dLine').textContent,D.ch,true,true)};
 $('#dHint').onclick=()=>{if(!D)return;D.hint=!hintOn();renderChoices()};
 
@@ -872,7 +1030,7 @@ function renderGoal(){if(!S)return;const q=S.quest,g=$('#goal');
  else g.hidden=true}
 function updateHUD(){const k=Math.floor(S.time)+'|'+S.day;if(k!==lastClk){lastClk=k;const per=period(),dw=DOW[(S.day-1)%7];$('#cTime').textContent=timeEn();$('#cDay').textContent=`Day ${S.day} · ${dw[0].slice(0,3)} ${dw[1]} · ${PER[per][1]}`;$('#cDot').classList.toggle('night',per==='night'||per==='latenight')}
  if(clock>toastT)$('#toast').classList.remove('on');if(clock>roomT)$('#roomT').classList.remove('on');if(helpT&&clock>helpT)hideHelp();
- target=(D||panelOpen())?null:findTarget();const p=$('#prompt');if(target){p.hidden=false;const s=promptText(target);if($('#promptT').textContent!==s)$('#promptT').textContent=s}else p.hidden=true}
+ target=(D||panelOpen())?null:findTarget();const p=$('#prompt');const s=target?promptText(target):me.carry&&!D&&!panelOpen()?`${ITEMS[me.carry].ko} 내려놓기 · Put it down${coarse?'':' (Q)'}`:'';if(s){p.hidden=false;if($('#promptT').textContent!==s)$('#promptT').textContent=s}else p.hidden=true}
 function showHelp(){const h=$('#help');h.innerHTML=coarse?'왼쪽을 끌어 이동 · 오른쪽을 끌어 시점 회전 · <b>말하기</b>로 대화·줍기':'<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동 · 마우스 드래그 시점 · <kbd>E</kbd> 대화·줍기 · <kbd>Space</kbd> 점프 · <kbd>Q</kbd> 내려놓기';h.hidden=false;helpT=clock+16}
 function hideHelp(){$('#help').hidden=true;helpT=0}
 const v3=new THREE.Vector3();
@@ -888,8 +1046,8 @@ function updateLabels(){LBL.style.display=mode==='title'?'none':'';if(mode==='ti
 const qm=new THREE.Group();const qr=new THREE.Mesh(new THREE.TorusGeometry(.42,.05,8,28),new THREE.MeshBasicMaterial({color:'#ffd166'}));qr.rotation.x=Math.PI/2;qm.add(qr);const qc=new THREE.Mesh(new THREE.ConeGeometry(.16,.34,12),new THREE.MeshBasicMaterial({color:'#ffb547'}));qc.rotation.x=Math.PI;qm.add(qc);scene.add(qm);qm.visible=false;
 function questTarget(){const q=S.quest;if(!q)return null;const th=id=>things.find(t=>t.id===id);
  if(q.type==='fetch'){if(me.carry===q.item){if(q.to){const t=th(q.to);return[t.x,0,t.z,1.4]}const n=npcById(q.npc);return n&&!n.hidden?[n.x,n.y,n.z,n.top()+.55]:null}const it=items[q.item];return it.gone||it.carried?null:[it.x,it.y,it.z,.9]}
- if(q.type==='go'){const t=th(q.to);return[t.x,0,t.z,1.4]}if(q.type==='door')return[11,0,5,1.6];if(q.type==='bed')return[-8.4,0,-6.5,1.4];return null}
-function updateMarker(){const p=mode==='play'&&S.quest?questTarget():null;const show=p&&(S.pl.level<=1||clock-S.quest.t0>35||me.carry===S.quest.item);qm.visible=!!show;if(show){qm.position.set(p[0],p[1]+.03,p[2]);qc.position.y=p[3]+Math.sin(clock*4)*.12;qr.scale.setScalar(1+Math.sin(clock*3)*.08)}}
+ if(q.type==='seek'){const n=npcById(q.npc);return n?[n.x,0,n.z,n.top()+.4]:null}if(q.type==='simon')return null;if(q.type==='go'){const t=th(q.to);return[t.x,0,t.z,1.4]}if(q.type==='door')return[11,0,5,1.6];if(q.type==='bed')return[-8.4,0,-6.5,1.4];return null}
+function updateMarker(){const p=mode==='play'&&S.quest?questTarget():null;const q=S.quest,show=p&&(q.type==='seek'?clock-q.t0>25:(S.pl.level<=1||clock-q.t0>35||me.carry===q.item));qm.visible=!!show;if(show){qm.position.set(p[0],p[1]+.03,p[2]);qc.position.y=p[3]+Math.sin(clock*4)*.12;qr.scale.setScalar(1+Math.sin(clock*3)*.08)}}
 
 /* ---------- time, light, day ---------- */
 function tickTime(dt){const pv=S.time;
@@ -901,7 +1059,7 @@ function tickTime(dt){const pv=S.time;
  if(S.quest&&S.quest.type==='door'&&door.open)doorAnswered()}
 const SKYK=[[0,'#141a33'],[5.5,'#26305a'],[6.5,'#ffbf94'],[8,'#b9e3ff'],[16.5,'#b9e3ff'],[18,'#ffad85'],[19.3,'#7a5f9e'],[20.5,'#2a3262'],[24,'#141a33']].map(([h,c])=>[h,new THREE.Color(c)]);
 function updateLight(){const h=S?(S.time/60)%24:15;for(let i=0;i<SKYK.length-1;i++){const a=SKYK[i],b=SKYK[i+1];if(h>=a[0]&&h<=b[0]){scene.background.copy(a[1]).lerp(b[1],(h-a[0])/(b[0]-a[0]));break}}
- scene.fog.color.copy(scene.background);glassM.color.copy(scene.background);const day=clamp(Math.min((h-6)/2,(19.5-h)/1.5),0,1);sun.intensity=.12+.78*day;hemi.intensity=.38+.32*day;sun.color.setRGB(1,.85+.12*day,.72+.2*day);
+ scene.fog.color.copy(scene.background);glassM.color.copy(scene.background);const day=clamp(Math.min((h-6)/2,(19.5-h)/1.5),0,1);sun.intensity=.15+.6*day;hemi.intensity=.42+.3*day;sun.color.setRGB(1,.85+.12*day,.72+.2*day);
  const li=(1-day)*.95+.12;lamps.forEach(l=>l.intensity=li);const on=tvOn||npcs.some(n=>n.restMode==='tv'&&!n.path.length&&!n.hidden);tvScr.material.color.setHex(on?(Math.sin(clock*3)>.9?0xa8dcff:0x8fd0ff):0x1b1f2a)}
 function updateDoor(dt){door.pivot.rotation.y+=((door.open?-1.45:0)-door.pivot.rotation.y)*Math.min(1,dt*6);
  if(door.open&&door.closeAt&&clock>door.closeAt){const near=[me,...chars()].some(c=>c&&!c.hidden&&Math.hypot(c.x-12,c.z-5)<1.8);if(near)door.closeAt=clock+1.5;else setDoor(false)}}
@@ -918,7 +1076,7 @@ function summary(forced,kind){sumKind=kind||'fast';const rows=npcs.map(n=>{const
 function afterSummary(){if(sumKind==='fast')return nextDay();if(sumKind==='roll')return resetDay(pendDay,false);S.slept=S.day;if(S.quest&&S.quest.type==='bed')S.quest=null;mode='play';$('#fade').classList.remove('on');renderGoal();save()}
 function nextDay(){S.time=7*60;resetDay(S.day+1,true)}
 function resetDay(nd,tele){const gap=S.awayGap||0;S.awayGap=0;S.day=nd;S.today=[];S.log=[];S.quest=null;S.dinner=null;S.talked={};S.fam.forEach(m=>S.affStart[m.id]=m.aff);
- if(friend){friend.destroy();friend=null}npcs.forEach(n=>{n.out=null;n.hidden=false;n.want=null;n.path=[];n.until=0});npcs.forEach(n=>chooseActivity(n,true));
+ if(friend){friend.destroy();friend=null}npcs.forEach(n=>{n.out=null;n.hidden=false;n.hiding=false;n.want=null;n.path=[];n.until=0});npcs.forEach(n=>chooseActivity(n,true));
  for(const id in ITEMS)id==='card'?stashItem(id):placeItem(id,HOME[id]);plates.visible=false;cake.visible=false;setDoor(false);tvOn=false;
  if(tele){me.y=0;me.vy=0;me.place(-8.2,-3.6,0);cam.yaw=Math.PI}lastRoom='';mode='play';$('#fade').classList.remove('on');if(gap>=2)S.mem.push({k:'away',w:'*',d:gap,day:S.day-1,u:0});renderGoal();dirT=5;save();
  const dw=DOW[(S.day-1)%7];setTimeout(()=>tele||period()==='morning'?showToast(`Good morning! It's ${dw[0]}.`,`Day ${S.day} · ${dw[1]}요일 아침이에요`,true):showToast(`It's ${dw[0]}!`,`Day ${S.day} · 새로운 하루예요`,true),500)}
@@ -933,7 +1091,7 @@ function famPanel(){openPanel(`<h2>우리 가족</h2><p class="sub">이야기를
 function bookPanel(){const all=Object.entries(S.ph),arr=all.filter(([,v])=>bookF==='all'||(bookF==='w'?v.w:!v.w)).sort((a,b)=>b[1].last-a[1].last||b[1].n-a[1].n);
  openPanel(`<h2>표현 노트</h2><p class="sub">가족에게 듣고 말한 영어가 모두 모여요. 지금까지 ${all.length}개</p><div class="seg">${[['all','전체'],['p','표현'],['w','단어']].map(([k,l])=>`<button class="chip${bookF===k?' on':''}" data-bf="${k}">${l}</button>`).join('')}</div><div class="list">${arr.length?arr.slice(0,300).map(([en,v])=>`<div class="ph"><button class="say" data-say="${esc(en)}" aria-label="듣기">▶</button><div><div class="e">${esc(en)}</div><div class="k">${esc(v.ko)} · ${v.n}번 · Day ${v.day}</div></div></div>`).join(''):'<p class="small">아직 비어 있어요. 가족에게 말을 걸어 보세요.</p>'}</div>`)}
 function setPanel(){const s=S.set,seg=(k,opts)=>`<div class="seg">${opts.map(([v,l])=>`<button class="chip${String(s[k])===v?' on':''}" data-set="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
- openPanel(`<h2>설정</h2><label class="lb">한국어 힌트</label>${seg('hint',[['auto','레벨 1에서만'],['always','항상 보기'],['never','버튼으로만']])}<label class="lb">영어 읽어 주기</label>${seg('tts',[['true','켜기'],['false','끄기']])}<label class="lb">시간 흐름</label>${seg('clock',[['real','실제 시간'],['fast','빠르게'],['slow','조금 빠르게']])}<p class="small">실제 시간: 기기 시계에 맞춰 가족이 생활해요. 빠르게: 게임 속 하루가 약 9분, 조금 빠르게: 약 15분이에요.</p>
+ openPanel(`<h2>설정</h2><label class="lb">한국어 힌트</label>${seg('hint',[['auto','레벨 1에서만'],['always','항상 보기'],['never','버튼으로만']])}<label class="lb">영어 읽어 주기</label>${seg('tts',[['true','켜기'],['false','끄기']])}
  <label class="lb">조작법</label><p class="small">WASD·방향키 이동 · Shift 달리기 · 마우스 드래그로 시점, 휠로 확대 · E 대화·줍기·살펴보기 · Space 점프 · Q 내려놓기 · 대화 중 1~3으로 대답</p>
  <div class="row" style="margin-top:16px"><button class="btn alt" data-act="title">저장하고 처음 화면으로</button><button class="btn alt" data-act="reset">새 가족으로 다시 시작</button></div>`)}
 $('#panel').addEventListener('click',e=>{if(e.target.id==='panel'){closePanel();return}const b=e.target.closest('button');if(!b)return;
@@ -943,6 +1101,7 @@ $('#panel').addEventListener('click',e=>{if(e.target.id==='panel'){closePanel();
  if(b.dataset.act==='reset'){b.dataset.act='reset2';b.textContent='정말 지울까요? 한 번 더 누르기';return}
  if(b.dataset.act==='reset2'){try{localStorage.removeItem(SAVE)}catch(err){}panelLock=false;closePanel();return toTitle()}
  if(b.id==='nextDay'){panelLock=false;closePanel();afterSummary()}});
+$('#goal').onclick=()=>{const q=S&&S.quest;if(q&&q.type==='simon'&&q.say)speak(q.say,npcById(q.npc),true,true)};
 $('#bFam').onclick=famPanel;$('#bBook').onclick=bookPanel;$('#bSet').onclick=setPanel;
 
 /* ---------- builder ---------- */
@@ -982,12 +1141,12 @@ function toTitle(){mode='title';D=null;$('#dlg').hidden=true;$('#hud').hidden=tr
  const sv=load();$('#bCont').hidden=!sv;if(sv)$('#bCont').textContent=`이어하기 · ${sv.pl.name}네 집 Day ${sv.day}`;
  S=newState(defaultPlayer(),defaultFamily());S.demo=true;S.time=17.4*60;spawnWorld();me.hidden=true;me.sync();applyViewOffset()}
 $('#bNew').onclick=openBuilder;
-$('#bCont').onclick=()=>{ac();const s=load();if(!s)return;S=s;S.quest=null;S.dinner=null;S.set=Object.assign({hint:'auto',tts:true,clock:'real'},S.set||{});if(!S.realBase)S.realBase={date:midnight(Date.now()),day:S.day};S.today=S.today||[];S.log=S.log||[];S.talked=S.talked||{};let nd=S.day;if(isReal()){S.time=realNow();nd=realDay()}spawnWorld();startPlay(false);if(nd>S.day)rollDay(nd);setTimeout(()=>showToast(`Welcome back, ${pn()}!`,`Day ${S.day} · 다시 우리 집이에요`,true),500)};
+$('#bCont').onclick=()=>{ac();const s=load();if(!s)return;S=s;S.quest=null;S.dinner=null;S.set=Object.assign({hint:'auto',tts:true},S.set||{});if(S.set.clock!=='real')S.realBase=null;S.set.clock='real';if(!S.realBase)S.realBase={date:midnight(Date.now()),day:S.day};S.today=S.today||[];S.log=S.log||[];S.talked=S.talked||{};let nd=S.day;if(isReal()){S.time=realNow();nd=realDay()}spawnWorld();startPlay(false);if(nd>S.day)rollDay(nd);setTimeout(()=>showToast(`Welcome back, ${pn()}!`,`Day ${S.day} · 다시 우리 집이에요`,true),500)};
 
 /* ---------- input ---------- */
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys[e.code]=true;if(mode!=='play')return;
  if(e.code==='Escape'){closePanel();return}if(panelOpen())return;
- if(D){const m=/^(Digit|Numpad)([1-4])$/.exec(e.code);if(m){choose(+m[2]-1);e.preventDefault()}else if((e.code==='Enter'||e.code==='Space'||e.code==='KeyE')&&!e.repeat&&D.choices.length===1){choose(0);e.preventDefault()}return}
+ if(D){if(D.build){if(e.code==='Backspace'){unpick();e.preventDefault()}return}const m=/^(Digit|Numpad)([1-4])$/.exec(e.code);if(m){choose(+m[2]-1);e.preventDefault()}else if((e.code==='Enter'||e.code==='Space'||e.code==='KeyE')&&!e.repeat&&D.choices.length===1){choose(0);e.preventDefault()}return}
  if(e.code==='KeyE'&&!e.repeat)interact();else if(e.code==='Space'){jumpQ=true;e.preventDefault()}else if(e.code==='KeyQ')drop()});
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
@@ -1010,7 +1169,7 @@ addEventListener('resize',resize);
 let last=performance.now(),saveT=0;
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;clock+=dt;
  if(mode==='play'||mode==='sleep'){if(mode==='play'&&!D&&!panelOpen()){tickTime(dt);director(dt);chatter(dt)}
-  updatePlayer(dt);for(const n of chars().slice())updateNPC(n,dt);updateDoor(dt);updateMarker();updateCamera(dt);fadeWalls(dt,me.x,me.y+1,me.z);if(mode==='play')updateHUD();
+  updatePlayer(dt);if(mode==='play')updateSimon();for(const n of chars().slice())updateNPC(n,dt);updateDoor(dt);updateMarker();updateCamera(dt);fadeWalls(dt,me.x,me.y+1,me.z,true);if(mode==='play')updateHUD();
   saveT+=dt;if(saveT>30){saveT=0;save()}}
  else if(mode==='title'){const a=clock*.05;camera.position.set(Math.sin(a)*30,21,Math.cos(a)*30);camera.lookAt(0,0,0);for(const n of npcs)updateNPC(n,dt);fadeWalls(dt,0,-50,0)}
  else if(mode==='builder'){builderCam();for(const c of prev.values())c.anim(dt);fadeWalls(dt,2,1,3.2)}
