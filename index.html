@@ -68,6 +68,7 @@ kbd{background:#fff;color:var(--ink);border-radius:7px;padding:1px 8px;font:800 
 .bBody label{display:block;font-family:var(--f);font-weight:700;font-size:15px;margin:14px 0 6px}
 .bBody input{width:100%;font:800 18px var(--f);padding:10px 14px;border-radius:12px;border:2px solid #ecd9c2;background:#fff;color:var(--ink)}
 .sws{display:flex;flex-wrap:wrap;gap:8px}
+.sws.one{flex-wrap:nowrap;gap:6px}.sws.one .chip{flex:1 1 auto;min-width:0;padding:0 8px;font-size:13.5px;white-space:nowrap}
 .sw{width:40px;height:40px;min-height:40px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #e6d3bd}
 .sw.on{box-shadow:0 0 0 3px var(--ink)}
 .chip{background:#fff;border:2px solid #ecd9c2;padding:0 14px;min-height:40px;font-size:15px}
@@ -79,8 +80,8 @@ kbd{background:#fff;color:var(--ink);border-radius:7px;padding:1px 8px;font:800 
 .relh{margin:14px 0 0;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.relh b{font-size:20px}.relh span{font-size:12px;opacity:.65}
 .fold{margin-top:16px;border:2px solid #ecd9c2;border-radius:14px;background:#fff;padding:0 14px}.fold summary{cursor:pointer;list-style:none;padding:12px 0;font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px}.fold summary::-webkit-details-marker{display:none}.fold summary::after{content:'▾';margin-left:auto;transition:transform .2s}.fold[open] summary::after{transform:rotate(180deg)}.fold summary span{font-weight:400;font-size:12px;opacity:.6}.fold[open]{padding-bottom:12px}.fold label:first-of-type{margin-top:0}
 .petbox{background:#fff;border:2px solid #ecd9c2;border-radius:16px;padding:12px 14px;margin-top:12px}.pethd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.pethd b{font-size:17px}.petbox label{margin-top:10px}
-.roles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.roles button{background:#fff;border:2px solid #ecd9c2;font-family:var(--f);font-weight:700;font-size:17px;min-height:56px}
+.roles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.roles button{background:#fff;border:2px solid #ecd9c2;font-family:var(--f);font-weight:700;font-size:15px;min-height:42px;border-radius:12px;padding:0 6px}
 .del{margin-top:22px;width:100%;font-size:16px}
 .bFoot{padding:12px 22px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
 .bFoot .btn{width:100%}
@@ -1555,7 +1556,7 @@ $('#bFam').onclick=famPanel;$('#bBook').onclick=bookPanel;$('#bSet').onclick=set
 /* ---------- builder ---------- */
 let B=null;
 const swatch=(k,arr,cur)=>`<div class="sws">${arr.map(c=>`<button class="sw${c===cur?' on':''}" style="background:${c}" data-k="${k}" data-v="${c}" aria-label="색 ${c}"></button>`).join('')}</div>`;
-const chips=(k,obj,cur)=>`<div class="sws">${Object.entries(obj).map(([v,l])=>`<button class="chip${v===String(cur)?' on':''}" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
+const chips=(k,obj,cur)=>`<div class="sws one">${Object.entries(obj).map(([v,l])=>`<button class="chip${v===String(cur)?' on':''}" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
 const fold=(inner,note)=>`<details class="fold" ${B.lo?'open':''}><summary>외모 꾸미기 <span>피부색 · 머리 · 옷</span></summary>${inner}${note||''}</details>`;
 const looks=o=>`<label>피부색</label>${swatch('skin',SKIN,o.skin)}<label>머리 색</label>${swatch('hair',HAIR,o.hair)}<label>머리 모양</label>${chips('style',STYLES,o.style)}<label>옷 색</label>${swatch('shirt',SHIRT,o.shirt)}`;
 function renderTabs(){$('#bTabs').innerHTML=[['me',`나 · ${esc(B.pl.name||'?')}`],...B.fam.map(m=>[m.id,`${ROLES[m.role].ko} · ${esc(m.name||'?')}`])].map(([id,l])=>id==='me'||B.sel!==id?`<button class="tab${B.sel===id?' on':''}" data-tab="${id}">${l}</button>`:`<span class="tabw"><button class="tab on" data-tab="${id}">${l}</button><button class="tx${B.fam.length<2?' off':''}" data-del="${id}" aria-label="${l} 빼기">×</button></span>`).join('')+(B.pets.dog.on?(B.sel==='pet'?`<span class="tabw"><button class="tab on" data-tab="pet">애완동물 · ${esc(B.pets.dog.name||'?')}</button><button class="tx" data-del="pet" aria-label="애완동물 빼기">×</button></span>`:`<button class="tab" data-tab="pet">애완동물 · ${esc(B.pets.dog.name||'?')}</button>`):'')+(B.fam.length<5||!B.pets.dog.on?`<button class="tab add${B.sel==='+'?' on':''}" data-tab="+">+ 가족 추가</button>`:'')+`<span class="cnt">${B.msg||`함께 사는 가족 ${B.fam.length}/5명${B.fam.length>=5?' · 가득 찼어요':''} · 가족을 고른 뒤 ×로 뺄 수 있어요`}</span>`}
