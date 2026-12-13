@@ -133,7 +133,7 @@ kbd{background:#fff;color:var(--ink);border-radius:7px;padding:1px 8px;font:800 
 }
 @media(pointer:coarse){#prompt{display:none!important}}
 @media(max-width:600px){body.talking .goal,body.talking #help{display:none}}
-#tE.on{box-shadow:0 0 0 5px rgba(255,107,74,.35),var(--shadow)}#tE:not(.on){opacity:.75}
+#tE.on{box-shadow:0 0 0 5px rgba(255,107,74,.35),var(--shadow)}#tE:not(.on){background:#e7ded3;color:#a8988a;box-shadow:none;opacity:.9}
 #tE{font-size:15px;line-height:1.1;padding:0 6px}
 
 /* HUD polish */
@@ -342,7 +342,7 @@ body.talking #goal.tip{display:none}
 #tE{right:calc(14px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:84px;height:52px;background:var(--coral);color:#fff;border:0;font-size:15px}
 #tJ{right:calc(184px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:56px;height:52px;font-size:13px}
 #tQ{right:calc(104px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:74px;height:52px;font-size:14px;color:var(--ink)}
-#tQ:not(.on){opacity:.75}
+#tQ:not(.on){background:#ece5db;color:#b0a292;box-shadow:none;opacity:.9}
 #tQ.on{background:#ffd166;border-color:transparent;box-shadow:0 0 0 4px rgba(255,209,102,.35),0 4px 14px rgba(40,25,15,.2)}
 #fade{position:fixed;inset:0;background:#141a33;opacity:0;pointer-events:none;transition:opacity .7s;z-index:25}
 #fade.on{opacity:1}
@@ -509,7 +509,7 @@ box(1.2,2.1,1,'#e8f1f6',10.6,1.05,-8.35);box(1.22,.03,1.02,'#cbd8e0',10.6,1.35,-
 box(2.4,.08,1.3,'#d08b5b',7.8,.8,-5);[[-1.05,-.5],[1.05,-.5],[-1.05,.5],[1.05,.5]].forEach(([a,b])=>box(.09,.78,.09,'#9a6646',7.8+a,.39,-5+b));col(7.8,-5,2.4,1.3,.84);thing('table','dining table','식탁',7.8,-5,{r:2.6});
 const CHAIRS=[[7.2,-3.75,Math.PI],[8.4,-3.75,Math.PI],[7.2,-6.25,0],[8.4,-6.25,0],[6.15,-5,Math.PI/2],[9.45,-5,-Math.PI/2],[-5.6,-7.5,Math.PI]];
 CHAIRS.forEach(([x,z,y])=>{const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=y;scene.add(g);box(.5,.06,.5,'#b5774c',0,.47,0,g);box(.5,.42,.06,'#b5774c',0,.69,-.24,g);[[-.2,-.2],[.2,-.2],[-.2,.2],[.2,.2]].forEach(([a,b])=>box(.05,.46,.05,'#8a5a3c',a,.23,b,g));col(x,z,.5,.5,.5);const bx=-Math.sin(y)*.24,bz=-Math.cos(y)*.24,sd=Math.abs(Math.sin(y))>.5;col(x+bx,z+bz,sd?.1:.5,sd?.5:.1,.9)});
-const plates=new THREE.Group();scene.add(plates);CHAIRS.slice(0,6).forEach(([x,z])=>{const px=x+(7.8-x)*.42,pz=z+(-5-z)*.42;cyl(.17,.15,.03,'#ffffff',px,.86,pz,plates);sph(.07,pick(['#ff6b4a','#ffd166','#7fc96a']),px,.9,pz,plates)});cyl(.3,.24,.12,'#ffd8a8',7.8,.9,-5,plates);plates.visible=false;
+const plates=new THREE.Group();scene.add(plates);CHAIRS.slice(0,6).forEach(([x,z])=>{const px=x+(7.8-x)*.66,pz=z+(-5-z)*.66;cyl(.17,.15,.03,'#ffffff',px,.86,pz,plates);sph(.07,pick(['#ff6b4a','#ffd166','#7fc96a']),px,.9,pz,plates)});cyl(.3,.24,.12,'#ffd8a8',7.8,.9,-5,plates);plates.visible=false;
 const cake=new THREE.Group();scene.add(cake);cyl(.32,.32,.22,'#ffffff',7.8,.95,-5,cake);cyl(.33,.33,.05,'#ff8fc1',7.8,1.07,-5,cake);[-.12,0,.12].forEach(a=>{cyl(.015,.015,.14,'#4aa8f0',7.8+a,1.16,-5,cake);sph(.025,'#ffb547',7.8+a,1.25,-5,cake)});cake.position.y=.02;cake.visible=false;
 /* bedroom */
 box(2.2,.4,3.2,'#9a6646',-10,.2,-6.5);box(2.06,.22,3.05,'#ffffff',-10,.51,-6.5);box(2.12,.12,2.1,'#7b8cff',-10,.66,-5.95);box(1.3,.14,.5,'#ffffff',-10,.68,-7.6);box(2.2,1.1,.14,'#9a6646',-10,.55,-8.1);
@@ -1348,7 +1348,7 @@ function findTarget(f){const q=S.quest;let best=null,bs=1e9;const cand=(o,s)=>{i
  if(f!=='act')for(const n of chars()){if(n.hidden)continue;const d=dist(n,me);if(d<2.1&&!wallBetween(me.x,me.z,n.x,n.z))cand({type:'npc',ch:n},d-.5-(n.want?.8:0)-(q&&n.m&&q.npc===n.m.id&&me.carry===q.item?1.2:0))}
  if(f==='talk')return best;
  for(const id in items){const it=items[id];if(it.carried||it.gone)continue;const d=Math.hypot(it.x-me.x,it.z-me.z);if(d<1.5&&Math.abs(it.y-me.y)<1.4&&!wallBetween(me.x,me.z,it.x,it.z))cand({type:'item',id},d-(q&&q.item===id?.7:.2))}
- for(const t of things){const d=Math.hypot(t.x-me.x,t.z-me.z);if(d<t.r&&!wallBetween(me.x,me.z,t.x,t.z,t.kind==='door'))cand({type:'thing',t},d+.3-(q&&q.to===t.id?3:0))}
+ for(const t of things){if(f==='act'&&me.carry&&t.kind==='look'&&!(q&&q.to===t.id))continue;const d=Math.hypot(t.x-me.x,t.z-me.z);if(d<t.r&&!wallBetween(me.x,me.z,t.x,t.z,t.kind==='door'))cand({type:'thing',t},d+.3-(q&&q.to===t.id?3:0))}
  if(!me.carry&&!me.sitAt)for(const id in SEATN){const sp=SP[id];if(!sp||taken(id))continue;const d=Math.hypot(sp.x-me.x,sp.z-me.z);if(d<1.05&&!wallBetween(me.x,me.z,sp.x,sp.z))cand({type:'seat',sp},id==='bededge'?d+.45:d-.6)}
  return best}
 function promptText(t){const q=S.quest;if(t.type==='seat')return `${SEATN[t.sp.id][1]}에 앉기 · Sit down`;if(t.type==='stand')return '일어나기 · Stand up';
@@ -1357,7 +1357,7 @@ function promptText(t){const q=S.quest;if(t.type==='seat')return `${SEATN[t.sp.i
  const th=t.t;if(q&&q.type==='go'&&q.to===th.id)return q.ko.replace(/\s*\(.*\)/,'')+' · '+q.en;if(q&&q.type==='fetch'&&q.to===th.id&&me.carry===q.item)return `${ITEMS[q.item].ko} 넣기 · Put it in`;
  if(th.kind==='bowl'&&me.carry==='food')return '사료 주기 · Feed';if(th.kind==='door')return door.open?'문 닫기 · Close the door':'문 열기 · Open the door';if(th.kind==='bed')return '잠자기 · Go to bed';if(th.kind==='tv')return tvOn?'TV 끄기 · Turn off the TV':'TV 켜기 · Turn on the TV';if(th.kind==='radio')return radioOn?'라디오 끄기 · Turn off the radio':'라디오 켜기 · Turn on the radio';if(th.kind==='clock')return '시계 보기 · What time is it?';
  return `살펴보기 · ${th.en}`}
-function verbOf(t){const q=S.quest;if(t.type==='seat')return '앉기';if(t.type==='stand')return '일어나기';if(t.type==='npc'){const n=t.ch;return me.carry&&q&&q.type==='fetch'&&n.m&&q.npc===n.m.id&&me.carry===q.item&&!q.to?'건네기':'말하기'}if(t.type==='item')return '줍기';const th=t.t;if(q&&q.type==='go'&&q.to===th.id)return '하기';if(q&&q.type==='fetch'&&q.to===th.id&&me.carry===q.item)return '넣기';return th.kind==='bowl'&&me.carry==='food'?'밥 주기':th.kind==='door'?(door.open?'닫기':'열기'):th.kind==='bed'?'자기':th.kind==='tv'?(tvOn?'끄기':'켜기'):'보기'}
+function verbOf(t){const q=S.quest;if(t.type==='seat')return '앉기';if(t.type==='stand')return '일어나기';if(t.type==='npc'){const n=t.ch;return me.carry&&q&&q.type==='fetch'&&n.m&&q.npc===n.m.id&&me.carry===q.item&&!q.to?'건네기':'말하기'}if(t.type==='item')return '줍기';const th=t.t;if(q&&q.type==='go'&&q.to===th.id)return '하기';if(q&&q.type==='fetch'&&q.to===th.id&&me.carry===q.item)return '넣기';return th.kind==='bowl'&&me.carry==='food'?'밥 주기':th.kind==='door'?(door.open?'닫기':'열기'):th.kind==='bed'?'자기':th.kind==='tv'?(tvOn?'끄기':'켜기'):th.kind==='radio'?(radioOn?'끄기':'켜기'):'보기'}
 let tTalk=null,tAct=null;
 function tapAct(){if(D||panelOpen()||mode!=='play'||clock<iCool)return;const t=tAct;if(!t){if(me.carry){showToast('Put it down.',`${josa(ITEMS[me.carry].ko,'을','를')} 내려놓았어요`);drop()}return}if(t.type==='seat')return sitDown(t.sp);if(t.type==='stand')return standUp();if(t.type==='item')pickUp(t.id);else useThing(t.t)}
 function sitDown(sp){me.sitAt=sp;me.vy=0;const nm=SEATN[sp.id],en=`I sat on the ${nm[0]}.`;showToast(en,`${nm[1]}에 앉았어요`);learn(en,`${nm[1]}에 앉았어요.`);tone(660,0,.08)}
